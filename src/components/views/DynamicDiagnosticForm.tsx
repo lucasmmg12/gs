@@ -1,21 +1,16 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import {
  CheckCircle2,
- ArrowRight,
  Save,
  HelpCircle,
- Sparkles,
  Check,
  Download,
  FileSpreadsheet,
- Mic,
- Lock,
 } from 'lucide-react';
 import { DIAGNOSTIC_AREAS } from '../../data/diagnosticQuestions';
 import type { ResponseOptionValue } from '../../data/diagnosticQuestions';
 import { calculateDiagnosticScores } from '../../lib/diagnosticEngine';
 import type { FullDiagnosticResults } from '../../lib/diagnosticEngine';
-import { QualityApprovalBadge } from '../QualityApprovalBadge';
 import type { ApprovalStatus, AuditConsultants } from '../QualityApprovalBadge';
 import type { Client } from '../../data/mockData';
 import {
@@ -26,7 +21,6 @@ import { LIKERT_1_TO_5_QUESTION_IDS } from '../../data/gsAxisMetadata';
 import type { ClientStage } from './OMBModule';
 import { supabase } from '../../lib/supabase';
 import { loadOrgWorkspaceFromDb, saveOrgWorkspaceToDb } from '../../lib/gsCloudSync';
-import { StepAssistantBanner } from '../StepAssistantBanner';
 
 export interface AISuggestionItem {
  id: string;
@@ -65,9 +59,6 @@ export const DynamicDiagnosticForm: React.FC<DynamicDiagnosticFormProps> = ({
  approvalStatus,
  auditConsultants,
  onApprovalChange,
- onViewMatrices,
- onSendWhatsApp,
- onOpenAudioSession,
 }) => {
  const [selectedAreaId, setSelectedAreaId] = useState<string>(DIAGNOSTIC_AREAS[0].id);
  const [qualitativeMap, setQualitativeMap] = useState<
@@ -226,150 +217,89 @@ export const DynamicDiagnosticForm: React.FC<DynamicDiagnosticFormProps> = ({
  }, [selectedAreaId]);
 
  return (
- <div className="space-y-6 max-w-7xl mx-auto animate-in fade-in duration-300">
- <StepAssistantBanner
- roleBadge="Consultor GS · Etapa 2"
- stepTitle="Diagnóstico Integral 360° (11 Áreas · 103 Preguntas Rev10 · KPIs)"
- whatToDo="Seleccione un área a la izquierda, marque el nivel de madurez o grabe una sesión de audio para autocompletar preguntas, registre la narrativa libre y cargue los KPIs numéricos."
- autoAssistNote="Sus respuestas, notas cualitativas y KPIs se respaldan en tiempo real en Supabase y recalculan IME e IRE automáticamente."
- growyPrompt={`Analizame el avance del Diagnóstico 360° de ${client.name}, su IME (${diagnosticResults.globalIme10}/10) y qué áreas priorizar.`}
- dbSyncStatus={dbSyncStatus}
- nextStepLabel="Ver Matrices & Riesgos"
- onNextStep={onViewMatrices}
- />
-
- {/* 1. Semáforo Rojo/Verde y Trazabilidad Multi-Consultor */}
- <QualityApprovalBadge
- moduleName="Formulario de Diagnóstico"
- status={approvalStatus}
- audit={auditConsultants}
- onStatusChange={onApprovalChange}
- clientName={client.name}
- onSendWhatsApp={onSendWhatsApp}
- />
-
- {/* 2. Banner Contextual según Etapa: En Curso (con Audio) vs. Diagnóstico Cerrado */}
- {isDiagnosticClosed ? (
- <div className="bg-emerald-950 text-white border-2 border-emerald-700 rounded-2xl p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
- <div className="space-y-1">
- <span className="font-display text-[10px] font-bold text-emerald-400 flex items-center gap-1.5">
- <Lock className="w-3.5 h-3.5" /> Diagnóstico PyME 360° Cerrado y Consolidado
+ <div className="space-y-4 max-w-7xl mx-auto animate-in fade-in duration-300">
+ {/* Barra Única y Compacta: Progreso + IME/IRE + Exportación + Estado de Publicación */}
+ <div className="bg-white border border-slate-200 rounded-2xl px-5 py-4 shadow-xs">
+ <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+ <div className="flex-1 min-w-0">
+ <div className="flex items-center justify-between gap-2 mb-1.5">
+ <div className="flex items-center gap-2">
+ <span className="font-display text-xs font-bold text-[#17324D]">
+ {isDiagnosticClosed ? 'Diagnóstico 360° Consolidado' : 'Diagnóstico 360° (11 Áreas · 103 Preguntas)'}
  </span>
- <h3 className="font-display text-base font-bold text-white">
- Relevamiento finalizado — Línea Base oficial establecida para el Master Plan
- </h3>
- <p className="text-xs text-emerald-200/80">
- Las respuestas cualitativas, KPIs por área y puntajes IME/IRE ya alimentan las Matrices Estratégicas y el Workbook del Master Plan en vivo.
- </p>
- </div>
- </div>
- ) : (
- onOpenAudioSession && (
- <div className="bg-[#17324D] text-white border-2 border-[#17324D] rounded-2xl p-5 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
- <div className="space-y-1">
- <span className="font-display text-[10px] font-bold text-[#5EEAD4]">
- Autocompletado Híbrido por Voz • 11 Áreas · 103 Preguntas + Texto Libre + KPIs
- </span>
- <h3 className="font-display text-base font-bold text-white">
- Relevamiento en Curso (8 a 10 sesiones semanales)
- </h3>
- <p className="text-xs text-zinc-400">
- Graba la sesión libremente (texto plano continuo): el sistema redacta la respuesta abierta de cada pregunta detectada, sugiere el nivel de madurez para el cálculo de IME/IRE y arma la Minuta de Seguimiento Oficial.
- </p>
- </div>
- <button
- type="button"
- onClick={onOpenAudioSession}
- className="px-5 py-3 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-display text-xs font-bold flex items-center gap-2 shrink-0 shadow-lg hover:scale-105 transition-all cursor-pointer"
- >
- <Mic className="w-4 h-4" />
- Grabar / Subir Audio de Sesión
- </button>
- </div>
- )
- )}
-
- {/* 3. Barra Superior de Control: Avance Global, IME/IRE y Exportadores Oficiales GS */}
- <div className="bg-white border-2 border-zinc-900 rounded-2xl p-6 shadow-sm">
- <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
- <div className="flex-1">
- <div className="flex items-center justify-between mb-2">
- <span className="font-display text-xs font-bold text-zinc-900 flex items-center gap-2">
- <Sparkles className="w-4 h-4 text-[#0D9488]" />
- {isDiagnosticClosed
- ? 'Cobertura Consolidada del Diagnóstico PyME 360°'
- : 'Avance del Diagnóstico Estratégico (8 a 10 Sesiones)'}
- </span>
- <span className="font-display text-sm font-bold text-[#0D9488]">
- {diagnosticResults.totalAnswered} / {diagnosticResults.totalQuestions} RESPONDIDAS ({diagnosticResults.progressPercentage}%)
+ <span className="text-[11px] font-medium text-slate-400">
+ {dbSyncStatus === 'saving' ? 'Guardando...' : '• Guardado en BD'}
  </span>
  </div>
- <div className="w-full bg-zinc-100 h-3 rounded-full overflow-hidden border border-zinc-200">
+ <span className="font-display text-xs font-bold text-[#0D9488] shrink-0">
+ {diagnosticResults.totalAnswered} / {diagnosticResults.totalQuestions} ({diagnosticResults.progressPercentage}%)
+ </span>
+ </div>
+ <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
  <div
  className="bg-[#0D9488] h-full transition-all duration-500 rounded-full"
  style={{ width: `${diagnosticResults.progressPercentage}%` }}
  />
  </div>
- <p className="text-[11px] text-zinc-500 mt-1.5 font-medium">
- Modelo Híbrido Oficial GS v2.0: Redacción abierta narrativa por pregunta + nivel de madurez/escala 1–5 para cálculo automático de IME e IRE.
- </p>
  </div>
 
- <div className="flex flex-wrap items-center gap-2.5">
- <div className="bg-[#17324D] border-2 border-zinc-800 px-3.5 py-2 rounded-xl text-center min-w-[112px]">
- <span className="font-display text-[10px] font-bold text-zinc-400 block">
- IME (Madurez)
- </span>
- <div className="flex items-baseline justify-center gap-1 mt-0.5">
- <span className="font-display text-lg font-bold text-white">{diagnosticResults.globalIme}%</span>
- <span className="font-display text-xs font-bold text-[#14B8A6]">({diagnosticResults.globalIme10}/10)</span>
- </div>
- </div>
-
- <div className="bg-[#17324D] border-2 border-teal-400/30 px-3.5 py-2 rounded-xl text-center min-w-[112px]">
- <span className="font-display text-[10px] font-bold text-[#5EEAD4] block">
- IRE (Riesgo)
- </span>
- <div className="flex items-baseline justify-center gap-1 mt-0.5">
- <span className="font-display text-lg font-bold text-[#14B8A6]">{diagnosticResults.globalIre}%</span>
- <span className="text-[10px] text-zinc-400 font-bold ">Expos.</span>
- </div>
+ <div className="flex flex-wrap items-center gap-2 shrink-0">
+ <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl">
+ <span className="text-[11px] font-semibold text-slate-500">IME</span>
+ <span className="font-display text-sm font-bold text-[#17324D]">{diagnosticResults.globalIme}%</span>
+ <span className="text-[11px] font-semibold text-[#0D9488]">({diagnosticResults.globalIme10}/10)</span>
+ <span className="h-3.5 w-px bg-slate-200 mx-0.5" />
+ <span className="text-[11px] font-semibold text-slate-500">IRE</span>
+ <span className="font-display text-sm font-bold text-[#0F766E]">{diagnosticResults.globalIre}%</span>
  </div>
 
- <div className="flex flex-wrap items-center gap-2">
  <button
  type="button"
  onClick={() => exportDiagnostic360ExecutiveReport(client, diagnosticResults, auditConsultants)}
- className="px-3 py-2.5 bg-[#17324D] hover:bg-[#17324D] text-white rounded-xl text-xs font-bold font-display flex items-center gap-1.5 border border-zinc-700 shadow-sm transition-all cursor-pointer"
+ className="px-3 py-1.5 bg-white hover:bg-slate-50 text-[#17324D] rounded-xl text-xs font-semibold flex items-center gap-1.5 border border-slate-200 transition-colors cursor-pointer"
  title="Descargar Resumen Ejecutivo en PDF"
  >
- <Download className="w-3.5 h-3.5 text-[#14B8A6]" />
+ <Download className="w-3.5 h-3.5 text-[#0D9488]" />
  PDF
  </button>
 
  <button
  type="button"
  onClick={() => exportDiagnosticResponsesExcel(client.name, answers, diagnosticResults)}
- className="px-3 py-2.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-800 rounded-xl text-xs font-bold font-display flex items-center gap-1.5 border border-zinc-300 shadow-sm transition-all cursor-pointer"
- title="Exportar Respuestas y Matrices a Excel"
+ className="px-3 py-1.5 bg-white hover:bg-slate-50 text-[#17324D] rounded-xl text-xs font-semibold flex items-center gap-1.5 border border-slate-200 transition-colors cursor-pointer"
+ title="Exportar Respuestas a Excel"
  >
  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
  Excel
  </button>
 
  <button
- onClick={onViewMatrices}
- className="px-3.5 py-2.5 bg-[#0D9488] hover:bg-[#0F766E] text-white rounded-xl text-xs font-bold font-display flex items-center gap-1.5 shadow-sm transition-all shrink-0 cursor-pointer"
+ type="button"
+ onClick={() =>
+ onApprovalChange(
+ approvalStatus === 'approved_published' ? 'draft_review' : 'approved_published',
+ auditConsultants
+ )
+ }
+ className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors flex items-center gap-1.5 cursor-pointer ${
+ approvalStatus === 'approved_published'
+ ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+ : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+ }`}
+ title="Cambiar visibilidad del Diagnóstico en el Portal del Cliente"
  >
- Matrices
- <ArrowRight className="w-3.5 h-3.5" />
+ <span
+ className={`w-2 h-2 rounded-full ${
+ approvalStatus === 'approved_published' ? 'bg-emerald-500' : 'bg-amber-500'
+ }`}
+ />
+ {approvalStatus === 'approved_published' ? 'Publicado' : 'Borrador'}
  </button>
  </div>
  </div>
  </div>
- </div>
 
- {/* 4. Panel de 10 Áreas + Preguntas Híbridas (Texto Libre + Puntaje) + Tabla de KPIs Editable */}
+ {/* Panel de 11 Áreas + Preguntas Híbridas (Texto Libre + Puntaje) + Tabla de KPIs Editable */}
  <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
  <div className="lg:col-span-1 space-y-1.5 bg-white p-3.5 rounded-2xl border-2 border-zinc-900 shadow-sm h-fit">
  <div className="px-2 py-1 mb-2 border-b border-zinc-200 flex items-center justify-between">

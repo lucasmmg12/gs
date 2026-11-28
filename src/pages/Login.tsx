@@ -24,7 +24,7 @@ interface OrgOption {
 export default function Login() {
  const navigate = useNavigate();
  const [loginMode, setLoginMode] = useState<'consultant' | 'client'>('consultant');
- const [clientAuthMethod, setClientAuthMethod] = useState<'credentials' | 'code'>('code');
+ const [clientAuthMethod, setClientAuthMethod] = useState<'credentials' | 'code'>('credentials');
 
  const [email, setEmail] = useState('');
  const [password, setPassword] = useState('');

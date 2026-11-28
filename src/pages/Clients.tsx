@@ -1,12 +1,31 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import type { Database } from '../lib/database.types';
-import { Building2, Search, Plus, ChevronRight, Activity, Layers, X, Loader2, KeyRound, Eye } from 'lucide-react';
+import { Building2, Search, Plus, ChevronRight, Activity, Layers, X, Loader2, KeyRound, Eye, EyeOff, Mail, Lock, UserCheck, Copy, Check, RefreshCw, CheckCircle2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { syncPublicOrgsDirectoryToDb, saveOrgWorkspaceToDb } from '../lib/gsCloudSync';
 import { StepAssistantBanner } from '../components/StepAssistantBanner';
 
 type Organization = Database['public']['Tables']['organizations']['Row'];
+
+interface CreatedClientCredentials {
+ orgId: string;
+ orgName: string;
+ contactName: string;
+ email: string;
+ password: string;
+ portalAccessCode: string;
+}
+
+function generateSecureClientPassword(orgName: string): string {
+ const prefix = (orgName || 'GS').trim().toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3) || 'GS';
+ const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+ let rand = '';
+ for (let i = 0; i < 6; i++) {
+ rand += chars[Math.floor(Math.random() * chars.length)];
+ }
+ return `${prefix}-${rand}#26`;
+}
 
 export default function Clients() {
  const [clients, setClients] = useState<Organization[]>([]);
@@ -16,9 +35,15 @@ export default function Clients() {
  // Modal state
  const [isModalOpen, setIsModalOpen] = useState(false);
  const [newClientName, setNewClientName] = useState('');
- const [newClientIndustry, setNewClientIndustry] = useState('Salud / Clínica');
+ const [newClientIndustry, setNewClientIndustry] = useState('Desarrollo e Ingeniería');
+ const [newContactName, setNewContactName] = useState('');
+ const [newPortalEmail, setNewPortalEmail] = useState('');
+ const [newPortalPassword, setNewPortalPassword] = useState('');
+ const [showPassword, setShowPassword] = useState(false);
  const [creating, setCreating] = useState(false);
  const [modalError, setModalError] = useState<string | null>(null);
+ const [createdCredentials, setCreatedCredentials] = useState<CreatedClientCredentials | null>(null);
+ const [copiedCreds, setCopiedCreds] = useState(false);
 
  const fetchClients = async () => {
  const { data, error } = await supabase
@@ -47,19 +72,71 @@ export default function Clients() {
  fetchClients();
  }, []);
 
+ const resetModalForm = () => {
+ setNewClientName('');
+ setNewClientIndustry('Desarrollo e Ingeniería');
+ setNewContactName('');
+ setNewPortalEmail('');
+ setNewPortalPassword('');
+ setShowPassword(false);
+ setModalError(null);
+ setCreatedCredentials(null);
+ setCopiedCreds(false);
+ };
+
+ const handleOpenNewClientModal = () => {
+ resetModalForm();
+ setIsModalOpen(true);
+ };
+
+ const handleCopyCredentials = async () => {
+ if (!createdCredentials) return;
+ const loginUrl = `${window.location.origin}/login`;
+ const msg = [
+ `Bienvenido al Portal Ejecutivo de Estudio GS — ${createdCredentials.orgName}`,
+ ``,
+ `🔗 Acceso: ${loginUrl}`,
+ `📌 Pestaña: Portal Clientes → Correo Corporativo`,
+ `👤 Usuario (Email): ${createdCredentials.email}`,
+ `🔑 Contraseña: ${createdCredentials.password}`,
+ `🏷️ Código alternativo de portal: ${createdCredentials.portalAccessCode}`,
+ ].join('\n');
+ try {
+ await navigator.clipboard.writeText(msg);
+ setCopiedCreds(true);
+ setTimeout(() => setCopiedCreds(false), 2500);
+ } catch {
+ // fallback ignored
+ }
+ };
+
  const handleCreateClient = async (e: React.FormEvent) => {
  e.preventDefault();
- if (!newClientName.trim()) {
+ const cleanOrgName = newClientName.trim();
+ const cleanEmail = newPortalEmail.trim().toLowerCase();
+ const cleanPassword = newPortalPassword;
+ const cleanContact = newContactName.trim() || `Directorio ${cleanOrgName}`;
+
+ if (!cleanOrgName) {
  setModalError('Ingrese la razón social o nombre de la organización.');
+ return;
+ }
+ if (!cleanEmail || !cleanEmail.includes('@')) {
+ setModalError('Ingrese un correo electrónico válido para el acceso del cliente al portal.');
+ return;
+ }
+ if (cleanPassword.length < 6) {
+ setModalError('La contraseña del cliente debe tener al menos 6 caracteres.');
  return;
  }
 
  setCreating(true);
  setModalError(null);
 
+ let createdOrgId: string | null = null;
+
  try {
- const codePrefix = newClientName
- .trim()
+ const codePrefix = cleanOrgName
  .toUpperCase()
  .replace(/[^A-Z0-9]/g, '')
  .slice(0, 6) || 'CLIENT';
@@ -69,7 +146,7 @@ export default function Clients() {
  const { data: newOrg, error: orgError } = await supabase
  .from('organizations')
  .insert([{
- name: newClientName.trim(),
+ name: cleanOrgName,
  industry: newClientIndustry.trim(),
  status: 'active',
  portal_access_code: uniqueAccessCode,
@@ -79,9 +156,37 @@ export default function Clients() {
  .single();
 
  if (orgError) throw orgError;
+ createdOrgId = newOrg.id;
 
- // 2. Initialize diagnostic_responses, quality_approvals (Red by default) & cloud workspace
- if (newOrg) {
+ // 2. Create real Supabase Auth user + isolated 'client' profile via Edge Function
+ const { data: userRes, error: fnErr } = await supabase.functions.invoke('create-client-user', {
+ body: {
+ organization_id: newOrg.id,
+ organization_name: newOrg.name,
+ email: cleanEmail,
+ password: cleanPassword,
+ full_name: cleanContact,
+ },
+ });
+
+ if (fnErr || !userRes?.success) {
+ // Rollback organization so no orphan client is created without login credentials
+ await supabase.from('organizations').delete().eq('id', newOrg.id);
+ createdOrgId = null;
+
+ let detail = userRes?.error || fnErr?.message || 'No se pudo crear el usuario del portal cliente.';
+ if (fnErr && (fnErr as any).context) {
+ try {
+ const errBody = await (fnErr as any).context.json();
+ if (errBody?.error) detail = errBody.error;
+ } catch {
+ // keep default detail
+ }
+ }
+ throw new Error(detail);
+ }
+
+ // 3. Initialize diagnostic_responses, quality_approvals (Red by default) & cloud workspace
  await (supabase.from('diagnostic_responses') as any).insert([{
  organization_id: newOrg.id,
  answers: {},
@@ -96,7 +201,7 @@ export default function Clients() {
  { organization_id: newOrg.id, entity_type: 'master_plan', entity_id: newOrg.id, version: 1, approval_status: 'in_review', consultant_name: 'Consultor Senior GS', quality_score: 0, comments: 'Master Plan en diseño interno.' }
  ]);
 
- // 3. Initialize pentagon baseline
+ // 4. Initialize pentagon baseline
  await supabase.from('pentagon_scores').insert([{
  organization_id: newOrg.id,
  period_label: 'Línea Base Inicial',
@@ -123,13 +228,25 @@ export default function Clients() {
  master_plan: 'draft_review',
  },
  });
- }
 
- setIsModalOpen(false);
- setNewClientName('');
+ setCreatedCredentials({
+ orgId: newOrg.id,
+ orgName: newOrg.name,
+ contactName: cleanContact,
+ email: cleanEmail,
+ password: cleanPassword,
+ portalAccessCode: uniqueAccessCode,
+ });
  await fetchClients();
  } catch (err: unknown) {
- const msg = err instanceof Error ? err.message : 'Error al registrar cliente';
+ if (createdOrgId) {
+ try {
+ await supabase.from('organizations').delete().eq('id', createdOrgId);
+ } catch {
+ // ignore rollback error
+ }
+ }
+ const msg = err instanceof Error ? err.message : 'Error al registrar cliente y usuario';
  setModalError(msg);
  } finally {
  setCreating(false);
@@ -164,7 +281,7 @@ export default function Clients() {
  </p>
  </div>
  <button 
- onClick={() => setIsModalOpen(true)}
+ onClick={handleOpenNewClientModal}
  className="btn-nordic-teal inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold cursor-pointer self-start sm:self-center"
  >
  <Plus className="h-4 w-4 stroke-[2.5]" />
@@ -248,22 +365,107 @@ export default function Clients() {
  )}
  </div>
 
- {/* Modal Nuevo Cliente */}
+ {/* Modal Nuevo Cliente + Usuario Portal Cliente */}
  {isModalOpen && (
- <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/35 backdrop-blur-xs p-4">
- <div className="bg-white rounded-3xl max-w-md w-full p-7 shadow-2xl border border-slate-200">
+ <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4 overflow-y-auto">
+ <div className="bg-white rounded-3xl max-w-lg w-full p-7 shadow-2xl border border-slate-200 my-auto">
  <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+ <div>
  <h3 className="font-display text-base font-bold text-[#17324D]">
- Registrar Nueva Organización
+ {createdCredentials ? 'Cliente y Usuario Creados con Éxito' : 'Registrar Nueva Organización y Usuario'}
  </h3>
+ <p className="text-[11px] text-slate-500 mt-0.5">
+ {createdCredentials
+ ? 'Las credenciales ya están activas para ingresar al Portal Ejecutivo del Cliente.'
+ : 'Cree el expediente corporativo y el acceso con correo y contraseña en un solo paso.'}
+ </p>
+ </div>
  <button 
- onClick={() => setIsModalOpen(false)}
- className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
+ onClick={() => {
+ setIsModalOpen(false);
+ resetModalForm();
+ }}
+ className="text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer"
  >
  <X className="h-5 w-5" />
  </button>
  </div>
 
+ {createdCredentials ? (
+ <div className="mt-5 space-y-4">
+ <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 flex items-start gap-3">
+ <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
+ <div className="text-xs text-emerald-900 space-y-1">
+ <p className="font-bold">Expediente y acceso privado habilitados para {createdCredentials.orgName}</p>
+ <p className="text-emerald-800/80">
+ El usuario quedó vinculado exclusivamente a su empresa (aislamiento RLS) y puede iniciar sesión de inmediato en <strong>/login → Portal Clientes</strong>.
+ </p>
+ </div>
+ </div>
+
+ <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-2.5 text-xs">
+ <div className="flex items-center justify-between gap-2">
+ <span className="text-slate-500 font-medium">Titular / Contacto:</span>
+ <span className="font-semibold text-slate-900">{createdCredentials.contactName}</span>
+ </div>
+ <div className="flex items-center justify-between gap-2">
+ <span className="text-slate-500 font-medium">Usuario (Correo):</span>
+ <span className="font-mono font-bold text-[#17324D]">{createdCredentials.email}</span>
+ </div>
+ <div className="flex items-center justify-between gap-2">
+ <span className="text-slate-500 font-medium">Contraseña:</span>
+ <span className="font-mono font-bold text-[#0F766E] bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
+ {createdCredentials.password}
+ </span>
+ </div>
+ <div className="flex items-center justify-between gap-2">
+ <span className="text-slate-500 font-medium">Código alternativo:</span>
+ <span className="font-mono font-semibold text-slate-700">{createdCredentials.portalAccessCode}</span>
+ </div>
+ </div>
+
+ <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+ <button
+ type="button"
+ onClick={handleCopyCredentials}
+ className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#17324D] flex items-center gap-1.5 cursor-pointer"
+ >
+ {copiedCreds ? (
+ <>
+ <Check className="h-3.5 w-3.5 text-emerald-600" /> Credenciales Copiadas
+ </>
+ ) : (
+ <>
+ <Copy className="h-3.5 w-3.5 text-[#0D9488]" /> Copiar para Enviar
+ </>
+ )}
+ </button>
+ <div className="flex items-center gap-2">
+ <Link
+ to={`/clients/${createdCredentials.orgId}`}
+ onClick={() => {
+ setIsModalOpen(false);
+ resetModalForm();
+ }}
+ className="btn-nordic-teal px-4 py-2 text-xs font-semibold rounded-xl inline-flex items-center gap-1.5"
+ >
+ Abrir Expediente
+ <ChevronRight className="h-3.5 w-3.5" />
+ </Link>
+ <button
+ type="button"
+ onClick={() => {
+ setIsModalOpen(false);
+ resetModalForm();
+ }}
+ className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+ >
+ Cerrar
+ </button>
+ </div>
+ </div>
+ </div>
+ ) : (
  <form onSubmit={handleCreateClient} className="mt-5 space-y-4">
  {modalError && (
  <div className="p-3 text-xs bg-rose-50 text-rose-700 rounded-xl border border-rose-200 font-medium">
@@ -271,14 +473,15 @@ export default function Clients() {
  </div>
  )}
 
+ <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
  <div>
  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
- Razón Social / Nombre Comercial *
+ Razón Social / Empresa *
  </label>
  <input
  type="text"
  required
- placeholder="Ej: Clínica Los Andes S.A."
+ placeholder="Ej: Constructora Andes S.A."
  className="w-full text-sm rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 focus:bg-white focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488] focus:outline-none"
  value={newClientName}
  onChange={e => setNewClientName(e.target.value)}
@@ -294,19 +497,107 @@ export default function Clients() {
  value={newClientIndustry}
  onChange={e => setNewClientIndustry(e.target.value)}
  >
- <option value="Salud / Clínica">Salud / Clínica</option>
- <option value="Laboratorio y Diagnóstico">Laboratorio y Diagnóstico</option>
  <option value="Desarrollo e Ingeniería">Desarrollo e Ingeniería</option>
+ <option value="Construcción y Obras">Construcción y Obras</option>
+ <option value="Minería y Energía">Minería y Energía</option>
+ <option value="Industria y Manufactura">Industria y Manufactura</option>
+ <option value="Agroindustria">Agroindustria</option>
+ <option value="Salud / Clínica">Salud / Clínica</option>
  <option value="Servicios Corporativos">Servicios Corporativos</option>
- <option value="Industria Farmacéutica">Industria Farmacéutica</option>
  <option value="Otro">Otro</option>
  </select>
  </div>
+ </div>
 
- <div className="flex justify-end gap-2.5 pt-4 border-t border-slate-100">
+ {/* Credenciales de Acceso al Portal del Cliente */}
+ <div className="rounded-2xl bg-[#F0FDFA]/70 border border-teal-200/80 p-4 space-y-3.5">
+ <div className="flex items-center justify-between gap-2">
+ <span className="text-xs font-bold text-[#0F766E] flex items-center gap-1.5">
+ <UserCheck className="h-4 w-4 text-[#0D9488]" />
+ Credenciales de Acceso al Portal Cliente
+ </span>
+ <span className="text-[10px] font-semibold text-teal-700 bg-white px-2 py-0.5 rounded-full border border-teal-200">
+ Rol aislado: client
+ </span>
+ </div>
+
+ <div>
+ <label className="block text-xs font-semibold text-slate-700 mb-1">
+ Nombre del Titular / Contacto
+ </label>
+ <input
+ type="text"
+ placeholder="Ej: Juan Pérez (Socio Director)"
+ className="w-full text-sm rounded-xl border border-slate-200 bg-white px-3.5 py-2 focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488] focus:outline-none"
+ value={newContactName}
+ onChange={e => setNewContactName(e.target.value)}
+ />
+ </div>
+
+ <div>
+ <label className="block text-xs font-semibold text-slate-700 mb-1">
+ Correo Electrónico de Ingreso (Usuario) *
+ </label>
+ <div className="relative">
+ <Mail className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+ <input
+ type="email"
+ required
+ placeholder="directorio@empresa.com"
+ className="w-full text-sm rounded-xl border border-slate-200 bg-white pl-9 pr-3.5 py-2 focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488] focus:outline-none"
+ value={newPortalEmail}
+ onChange={e => setNewPortalEmail(e.target.value)}
+ />
+ </div>
+ </div>
+
+ <div>
+ <div className="flex items-center justify-between mb-1">
+ <label className="block text-xs font-semibold text-slate-700">
+ Contraseña del Cliente *
+ </label>
  <button
  type="button"
- onClick={() => setIsModalOpen(false)}
+ onClick={() => {
+ setNewPortalPassword(generateSecureClientPassword(newClientName));
+ setShowPassword(true);
+ }}
+ className="text-[11px] font-semibold text-[#0F766E] hover:underline flex items-center gap-1 cursor-pointer"
+ >
+ <RefreshCw className="h-3 w-3" />
+ Generar contraseña segura
+ </button>
+ </div>
+ <div className="relative">
+ <Lock className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+ <input
+ type={showPassword ? 'text' : 'password'}
+ required
+ minLength={6}
+ placeholder="Mínimo 6 caracteres"
+ className="w-full text-sm font-mono rounded-xl border border-slate-200 bg-white pl-9 pr-10 py-2 focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488] focus:outline-none"
+ value={newPortalPassword}
+ onChange={e => setNewPortalPassword(e.target.value)}
+ />
+ <button
+ type="button"
+ onClick={() => setShowPassword(p => !p)}
+ className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
+ title={showPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
+ >
+ {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+ </button>
+ </div>
+ </div>
+ </div>
+
+ <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
+ <button
+ type="button"
+ onClick={() => {
+ setIsModalOpen(false);
+ resetModalForm();
+ }}
  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
  >
  Cancelar
@@ -318,14 +609,15 @@ export default function Clients() {
  >
  {creating ? (
  <>
- <Loader2 className="h-3.5 w-3.5 animate-spin" /> Creando...
+ <Loader2 className="h-3.5 w-3.5 animate-spin" /> Creando cliente y usuario...
  </>
  ) : (
- 'Crear Expediente'
+ 'Crear Cliente y Usuario'
  )}
  </button>
  </div>
  </form>
+ )}
  </div>
  </div>
  )}
