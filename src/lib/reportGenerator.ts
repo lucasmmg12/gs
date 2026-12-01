@@ -4,6 +4,7 @@ import autoTable from 'jspdf-autotable';
 import { getAllDiagnosticQuestions } from '../data/diagnosticQuestions';
 import type { FullDiagnosticResults } from './diagnosticEngine';
 import type { ResponseOptionValue } from '../data/diagnosticQuestions';
+import { exportGsOfficialExecutivePdf } from './gsExecutivePdfGenerator';
 
 export interface ExcelSheetData {
   sheetName: string;
@@ -243,13 +244,30 @@ export function generatePdfReport(options: PdfReportOptions): void {
 }
 
 /**
- * Genera el Informe Oficial de Diagnóstico 360° en PDF con diseño ejecutivo institucional GS (Black & Crimson).
+ * Genera el Informe Ejecutivo Oficial de Diagnóstico Estratégico 360° (Estándar GS Consultora 12 Bloques + 7 Gráficos SVG Vectoriales).
  */
 export function exportDiagnostic360ExecutiveReport(
-  client: { name: string; rubro?: string; location?: string; id?: string },
+  client: { name: string; rubro?: string; industry?: string; location?: string; id?: string; client_lead_name?: string },
   results: FullDiagnosticResults,
-  audit?: { leaderConsultant?: string; approvedBy?: string; approvedAt?: string; notes?: string }
+  audit?: { leaderConsultant?: string; editorConsultant?: string; approvedBy?: string; approvedAt?: string; notes?: string }
 ): void {
+  const consultants = [audit?.leaderConsultant, audit?.editorConsultant]
+    .filter(Boolean)
+    .join(' · ') || 'GS Consultora — Equipo Consultor Senior';
+
+  void exportGsOfficialExecutivePdf({
+    client: {
+      id: client.id,
+      name: client.name,
+      industry: client.industry || client.rubro || 'PyME',
+      client_lead_name: client.client_lead_name,
+    },
+    consultants,
+    results,
+  });
+  return;
+
+  // Legacy jsPDF fallback retained below only for reference
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',

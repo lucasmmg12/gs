@@ -297,6 +297,108 @@ Devuelve estrictamente un objeto JSON con esta estructura:
       );
     }
 
+    // Action 4: Generate full GS Consultora Official Executive Diagnostic Report narrative JSON (2 fast parallel parts: 'core' + 'axes')
+    if (action === 'generate_executive_report') {
+      const {
+        client_name,
+        industry,
+        project_code,
+        partners,
+        consultants,
+        omv_text,
+        global_ime,
+        global_ire,
+        area_scores,
+        answered_summary,
+        part
+      } = payload;
+
+      const headerCtx = `Sos Director Senior de GS Consultora redactando el "Informe Ejecutivo de Diagnóstico Estratégico" (Fase 1) para "${client_name}" (Rubro: ${industry || 'PyME'}, Código: ${project_code || '26-000'}, Socios: ${partners || 'Directorio'}, Consultores GS: ${consultants || 'Equipo GS Consultora'}).
+Tono: español rioplatense profesional, claro, directo y riguroso. NO inventes cifras fuera de la evidencia.
+Datos: IME Global ${global_ime}/100 | IRE Global ${global_ire}/100 | OMV: ${omv_text || 'En definición'}
+Scores por Área: ${JSON.stringify(area_scores || [])}`;
+
+      const reportPrompt =
+        part === 'axes'
+          ? `${headerCtx}
+Devolvé estrictamente JSON con el desarrollo de los 10 ejes internos (areaNumber 1 a 10):
+{
+  "ejes": [
+    {
+      "areaNumber": 1,
+      "subtitulo": "subtítulo breve del eje",
+      "situacionActual": ["párrafo 1 conciso", "párrafo 2 conciso"],
+      "hallazgos": [{ "titulo": "...", "detalle": "..." }],
+      "fortalezas": [{ "titulo": "...", "detalle": "..." }],
+      "brechas": ["...", "..."],
+      "riesgos": ["...", "..."],
+      "porqueMadurez": "justificación breve del puntaje IME",
+      "porqueRiesgo": "justificación breve del riesgo IRE",
+      "recomendacion": "recomendación estratégica concreta en 2 oraciones"
+    }
+  ]
+}
+Incluí exactamente los 10 ejes (areaNumber 1..10), con 3 hallazgos, 2 fortalezas, 3 brechas y 2 riesgos por eje.`
+          : `${headerCtx}
+Devolvé estrictamente JSON con las secciones ejecutivas y matrices estratégicas del informe:
+{
+  "cartaSaludo": "Estimados ...",
+  "cartaParrafos": ["párrafo 1", "párrafo 2", "párrafo 3"],
+  "resumenSituacion": ["párrafo 1", "párrafo 2"],
+  "principalesFortalezas": [{ "titulo": "...", "detalle": "..." }],
+  "principalesRiesgos": [{ "titulo": "...", "detalle": "..." }],
+  "oportunidadesDetectadas": [{ "titulo": "...", "detalle": "..." }],
+  "nivelMadurezLectura": "...",
+  "conclusionEjecutiva": "...",
+  "perfilActividad": "...",
+  "cifrasClave": [{ "valor": "...", "etiqueta": "..." }],
+  "trayectoriaTexto": "...",
+  "mercadoClientes": "...",
+  "competenciaTexto": "...",
+  "estructuraTexto": "...",
+  "desafiosObservados": ["..."],
+  "informacionPendiente": ["..."],
+  "foda": { "fortalezas": ["..."], "debilidades": ["..."], "oportunidades": ["..."], "amenazas": ["..."], "interpretacion": "..." },
+  "fodaCruzado": { "atacar": ["..."], "reorientar": ["..."], "defender": ["..."], "blindar": ["..."] },
+  "pestel": { "politico": "...", "economico": "...", "social": "...", "tecnologico": "...", "ecologico": "...", "legal": "...", "sintesis": "..." },
+  "porter": {
+    "competencia": { "nivel": "Moderada (3 de 5)", "detalle": "..." },
+    "nuevosCompetidores": { "nivel": "Media-alta", "detalle": "..." },
+    "clientes": { "nivel": "Media", "detalle": "..." },
+    "proveedores": { "nivel": "Baja", "detalle": "..." },
+    "sustitutos": { "nivel": "Media", "detalle": "..." },
+    "conclusion": "..."
+  },
+  "actores": { "clientes": ["..."], "operacion": ["..."], "entorno": ["..."] },
+  "causaRaizTitulo": "...",
+  "causaRaizTexto": "...",
+  "hallazgosEstrategicos": [{ "titulo": "...", "resumen": "...", "detalle": "..." }],
+  "objetivosEstrategicos": [{ "codigo": "OE 1", "titulo": "...", "ejes": "...", "conectaOmv": "...", "descripcion": "..." }],
+  "conclusiones": { "estadoActual": "...", "capacidadCrecimiento": "...", "nivelPreparacion": "..." },
+  "diagnosticoGeneralGS": ["párrafo 1", "párrafo 2"],
+  "diagnosticoEnSintesis": "...",
+  "secuenciaMasterPlan": "..."
+}
+Incluí 4 a 8 cifrasClave, 6 hallazgosEstrategicos y 6 objetivosEstrategicos (OE 1..OE 6).`;
+
+      const { response: chatResponse, modelUsed } = await createCompletionWithCascade(openai, {
+        messages: [
+          { role: 'system', content: reportPrompt },
+          {
+            role: 'user',
+            content: `EVIDENCIAS REALES DEL DIAGNÓSTICO 360° (103 PREGUNTAS):\n${JSON.stringify(answered_summary || []).slice(0, 32000)}`
+          }
+        ],
+        response_format: { type: 'json_object' }
+      });
+
+      const parsed = JSON.parse(chatResponse.choices[0].message?.content || '{}');
+      return new Response(
+        JSON.stringify({ success: true, report: parsed, part: part || 'core', aiModelUsed: modelUsed }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
+      );
+    }
+
     return new Response(JSON.stringify({ error: 'Action not recognized' }), { headers: corsHeaders, status: 400 });
 
   } catch (error: any) {
