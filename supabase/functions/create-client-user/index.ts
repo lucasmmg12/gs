@@ -91,14 +91,13 @@ serve(async (req) => {
       );
     }
 
-    // 3. Create Supabase Auth user with email_confirm: true so client can log in immediately
+    // 3. Create Supabase Auth user with email_confirm: true (omit metadata.role to avoid shared auth trigger conflict)
     const { data: createdData, error: createErr } = await adminClient.auth.admin.createUser({
       email: cleanEmail,
       password: cleanPassword,
       email_confirm: true,
       user_metadata: {
         gs_role: 'client',
-        role: 'client',
         organization_id,
         organization_name: organization_name || '',
         full_name: cleanName,
@@ -127,6 +126,8 @@ serve(async (req) => {
         id: newUserId,
         organization_id,
         role: 'client',
+        email: cleanEmail,
+        full_name: cleanName,
         first_name: firstName,
         last_name: lastName,
       },

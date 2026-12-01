@@ -17,11 +17,13 @@ import {
  Mic,
  Pause,
  Play,
+ ShieldCheck,
 } from 'lucide-react';
 import { useState, useEffect, useMemo } from 'react';
 import GrowyChat from './GrowyChat';
 import { askGrowyContextual } from './StepAssistantBanner';
 import { persistentRecorder, usePersistentRecorder } from '../lib/persistentRecorder';
+import type { UserRoleInfo } from '../App';
 
 const workspaceNav = [
  { name: 'Panel Ejecutivo', href: '/', icon: LayoutDashboard, badge: '' },
@@ -33,10 +35,18 @@ const governanceNav = [
  { name: 'Prompts IA & Motor', href: '/settings', icon: Settings },
 ];
 
-export default function Layout() {
+export default function Layout({ roleInfo }: { roleInfo?: UserRoleInfo | null }) {
  const location = useLocation();
  const navigate = useNavigate();
  const recSnap = usePersistentRecorder();
+ const isAdminUser = roleInfo?.role === 'admin';
+ const visibleGovernanceNav = useMemo(
+ () =>
+ isAdminUser
+ ? [...governanceNav, { name: 'Equipo Consultor', href: '/users', icon: ShieldCheck }]
+ : governanceNav,
+ [isAdminUser]
+ );
  const isOnLiveRecRoute = location.pathname.includes('/meetings/live');
  const formatRecTime = (secs: number) => {
  const m = Math.floor(secs / 60);
@@ -129,6 +139,7 @@ export default function Layout() {
  }
  if (p.startsWith('/knowledge')) return ['Gobierno IA', 'Manuales & Guías v3.0'];
  if (p.startsWith('/settings')) return ['Gobierno IA', 'Prompts & Motor IA'];
+ if (p.startsWith('/users')) return ['Administración', 'Equipo Consultor'];
  if (p.startsWith('/meetings')) return ['Workspace', 'Sesiones & Minutas'];
  return ['Workspace', 'Estudio GS'];
  }, [location.pathname, activeClientId, activeClientObj]);
@@ -235,7 +246,7 @@ export default function Layout() {
  Conocimiento & IA
  </span>
  )}
- {governanceNav.map((item) => {
+ {visibleGovernanceNav.map((item) => {
  const isActive = location.pathname.startsWith(item.href);
  return (
  <Link

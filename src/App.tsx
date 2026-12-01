@@ -15,6 +15,7 @@ import VoiceRecorder from './components/VoiceRecorder';
 import KnowledgeBase from './pages/KnowledgeBase';
 import ClientPortalPage from './pages/ClientPortalPage';
 import SettingsPrompts from './pages/SettingsPrompts';
+import ConsultantUsers from './pages/ConsultantUsers';
 
 export interface UserRoleInfo {
  role: 'admin' | 'consultant' | 'client';
@@ -140,7 +141,7 @@ function App() {
  ) : isClientUser ? (
  <Navigate to={clientPortalRedirectPath} replace />
  ) : (
- <Layout />
+ <Layout roleInfo={roleInfo} />
  )
  }
  >
@@ -160,6 +161,10 @@ function App() {
  <Route path="/knowledge" element={<KnowledgeBase />} />
  <Route path="/docs" element={<Navigate to="/knowledge" replace />} />
  <Route path="/settings" element={<SettingsPrompts />} />
+ <Route
+ path="/users"
+ element={roleInfo?.role === 'admin' ? <ConsultantUsers /> : <Navigate to="/" replace />}
+ />
  <Route path="*" element={<Navigate to="/" replace />} />
  </Route>
  </Routes>

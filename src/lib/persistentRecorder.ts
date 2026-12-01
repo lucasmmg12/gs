@@ -23,12 +23,39 @@ export interface PersistentSessionSnapshot {
   duration: number;
   chunksCount: number;
   syncedChunks: number;
+  pendingCloudWindows: number;
+  isOnline: boolean;
   liveTranscript: string;
   interimText: string;
   streamStatus: LiveStreamStatus;
   micError: string | null;
   compiledAudioUrl: string | null;
   lastSavedAt: string | null;
+}
+
+/**
+ * Extracts the EBML + Segment + Tracks header from WebM chunk #0 (everything up to the first Cluster 0x1F 0x43 0xB6 0x75).
+ * Prepending these header bytes to subsequent MediaRecorder slices turns every 20s window into a 100% valid,
+ * standalone WebM file accepted by OpenAI Whisper / gpt-4o-transcribe.
+ */
+async function extractWebmHeaderBytes(firstChunk: Blob): Promise<Uint8Array | null> {
+  try {
+    const ab = await firstChunk.arrayBuffer();
+    const u8 = new Uint8Array(ab);
+    // WebM must start with EBML ID: 1A 45 DF A3
+    if (u8.length < 32 || u8[0] !== 0x1a || u8[1] !== 0x45 || u8[2] !== 0xdf || u8[3] !== 0xa3) {
+      return null;
+    }
+    // Search for first Cluster ID: 1F 43 B6 75
+    for (let i = 4; i < u8.length - 4; i++) {
+      if (u8[i] === 0x1f && u8[i + 1] === 0x43 && u8[i + 2] === 0xb6 && u8[i + 3] === 0x75) {
+        return u8.slice(0, i);
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 interface PersistedDraftPayload {
@@ -61,6 +88,8 @@ class PersistentRecordingManager {
     duration: 0,
     chunksCount: 0,
     syncedChunks: 0,
+    pendingCloudWindows: 0,
+    isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
     liveTranscript: '',
     interimText: '',
     streamStatus: 'idle',
@@ -78,7 +107,20 @@ class PersistentRecordingManager {
   private realtimeChannel: any = null;
   private tickTimer: any = null;
   private cloudSyncTimer: any = null;
+  private retryTimer: any = null;
   private chunkIndex = 0;
+
+  // Rolling 20s valid WebM window buffer + offline retry queue (zero lost audio!)
+  private webmHeaderBytes: Uint8Array | null = null;
+  private windowBlobs: Blob[] = [];
+  private windowSeqIndex = 0;
+  private activeMimeType = 'audio/webm;codecs=opus';
+  private pendingCloudQueue: Array<{
+    record: Awaited<ReturnType<typeof saveLocalChunk>>;
+    meetingTitle: string;
+    durationSeconds: number;
+  }> = [];
+  private isDrainingQueue = false;
 
   // Wall-clock accurate timing (immune to background browser tab throttling)
   private baseDurationSeconds = 0;
@@ -99,10 +141,22 @@ class PersistentRecordingManager {
         this.recalculateWallClockDuration();
         this.flushActiveMediaRecorderBuffer();
         this.saveDraftLocally();
-        this.syncDraftToSupabase('grabando');
+        this.syncDraftToSupabase('recording');
       } else if (document.visibilityState === 'visible' && this.audioContext?.state === 'suspended') {
         this.audioContext.resume().catch(() => {});
       }
+    });
+
+    // 2. Network reconnect watcher: immediately drain any offline-buffered 20s audio windows to Supabase!
+    window.addEventListener('online', () => {
+      this.setState({ isOnline: true });
+      this.drainPendingCloudQueue();
+      if (this.state.status === 'recording' || this.state.status === 'paused') {
+        this.syncDraftToSupabase(this.state.status === 'recording' ? 'recording' : 'paused');
+      }
+    });
+    window.addEventListener('offline', () => {
+      this.setState({ isOnline: false });
     });
 
     // 2. Warn & flush if user accidentally reloads/closes browser tab while recording
@@ -195,28 +249,122 @@ class PersistentRecordingManager {
     }
   }
 
-  public async syncDraftToSupabase(estado: 'grabando' | 'en_pausa' = 'en_pausa') {
+  /**
+   * Syncs live session metadata & transcript to Supabase gobernanza_entrevistas.
+   * Always uses DB-valid estado='grabando' (never 'en_pausa', which violates gobernanza_entrevistas_estado_check)
+   * and tracks pause state via live_status='recording'|'paused'.
+   */
+  public async syncDraftToSupabase(liveState: 'recording' | 'paused' = 'paused') {
     if (!this.state.clientId || !this.state.sessionId) return;
     const text = (this.state.liveTranscript + (this.state.interimText ? ` ${this.state.interimText}` : '')).trim();
-    if (!text && this.state.duration === 0 && estado === 'en_pausa') return;
+    if (!text && this.state.duration === 0 && liveState === 'paused') return;
 
     try {
-      await (supabase.from('gobernanza_entrevistas') as any).upsert(
+      const { error } = await (supabase.from('gobernanza_entrevistas') as any).upsert(
         {
           id: this.state.sessionId,
           client_id: this.state.clientId,
           meeting_type: this.state.meetingType || 'diagnostico',
           titulo: this.state.meetingTitle || `Sesión - ${this.state.clientName}`,
-          estado,
-          live_status: estado === 'grabando' ? 'recording' : 'paused',
+          estado: 'grabando',
+          live_status: liveState,
           duracion_segundos: this.state.duration,
           transcripcion_raw: text,
           transcripcion: text,
         },
         { onConflict: 'id' }
       );
+      if (error) {
+        console.warn('[PersistentRecorder] Cloud draft sync error:', error.message);
+      }
     } catch (err) {
       console.warn('[PersistentRecorder] Cloud draft sync notice:', err);
+    }
+  }
+
+  /**
+   * Flushes accumulated 4s slices into a standalone, header-valid WebM/MP4 audio window
+   * and enqueues it for real-time transcription & Supabase persistence.
+   */
+  private async flushCloudWindow(clientId: string, sessionId: string) {
+    if (this.windowBlobs.length === 0) return;
+    const blobs = this.windowBlobs.splice(0, this.windowBlobs.length);
+    const windowIdx = this.windowSeqIndex++;
+    const approxDur = Math.max(4, blobs.length * 4);
+
+    const parts: BlobPart[] = [];
+    // Prepend valid EBML header on windows >= 1 so Whisper/gpt-4o-transcribe decodes 100% of windows!
+    if (windowIdx > 0 && this.webmHeaderBytes) {
+      parts.push(this.webmHeaderBytes as unknown as BlobPart);
+    }
+    for (const b of blobs) parts.push(b);
+
+    const validWindowBlob = new Blob(parts, { type: this.activeMimeType || blobs[0]?.type || 'audio/webm;codecs=opus' });
+    const record = await saveLocalChunk(
+      clientId,
+      sessionId,
+      100000 + windowIdx, // distinct key namespace in IndexedDB from 4s raw backup chunks
+      validWindowBlob,
+      undefined,
+      this.state.meetingTitle || 'Relevamiento Integral 103 Preguntas'
+    );
+    // Set clean sequential chunkIndex for Supabase gobernanza_audio_chunks ordering
+    record.chunkIndex = windowIdx;
+
+    this.pendingCloudQueue.push({
+      record,
+      meetingTitle: this.state.meetingTitle || `Sesión - ${this.state.clientName}`,
+      durationSeconds: approxDur,
+    });
+    this.setState({ pendingCloudWindows: this.pendingCloudQueue.length });
+    void this.drainPendingCloudQueue();
+  }
+
+  /**
+   * Drains pending 20s audio windows to Supabase Edge Function (transcribe-chunk) in strict order.
+   * Retains failed items in queue so temporary Wi-Fi drops NEVER lose audio!
+   */
+  private async drainPendingCloudQueue() {
+    if (this.isDrainingQueue || this.pendingCloudQueue.length === 0) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+    this.isDrainingQueue = true;
+    try {
+      while (this.pendingCloudQueue.length > 0) {
+        const nextItem = this.pendingCloudQueue[0];
+        const res = await sendChunkToEdgeTranscriber(nextItem.record, {
+          questionId: '',
+          questionTitle: 'Grabación en Vivo',
+          meetingTitle: nextItem.meetingTitle,
+          durationSeconds: nextItem.durationSeconds,
+        });
+
+        if (res.success) {
+          this.pendingCloudQueue.shift();
+          this.setState({
+            syncedChunks: this.state.syncedChunks + 1,
+            pendingCloudWindows: this.pendingCloudQueue.length,
+          });
+          if (res.transcription?.trim()) {
+            this.appendTranscriptSegment(res.transcription.trim());
+          }
+        } else {
+          // Try raw storage backup so audio binary is safely in Supabase even if Whisper has a transient error
+          const up = await uploadChunkToStorage(nextItem.record);
+          if (up.success) {
+            this.pendingCloudQueue.shift();
+            this.setState({
+              syncedChunks: this.state.syncedChunks + 1,
+              pendingCloudWindows: this.pendingCloudQueue.length,
+            });
+          } else {
+            // Network down — stop draining and retry on 'online' or next 30s retry tick
+            break;
+          }
+        }
+      }
+    } finally {
+      this.isDrainingQueue = false;
     }
   }
 
@@ -288,12 +436,12 @@ class PersistentRecordingManager {
       console.warn('[PersistentRecorder] Draft restore notice:', e);
     }
 
-    // Also check Supabase for any unfinished ('grabando' or 'en_pausa') session for this client
+    // Also check Supabase for any unfinished ('grabando') session for this client
     try {
       const { data: openSession } = await (supabase.from('gobernanza_entrevistas') as any)
         .select('*')
         .eq('client_id', params.clientId)
-        .in('estado', ['grabando', 'en_pausa'])
+        .eq('estado', 'grabando')
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle();
@@ -499,7 +647,7 @@ class PersistentRecordingManager {
       this.analyser = analyser;
 
       // Upsert active session in Supabase & subscribe to server-side Whisper chunks
-      await this.syncDraftToSupabase('grabando');
+      await this.syncDraftToSupabase('recording');
 
       try {
         if (this.realtimeChannel) {
@@ -551,45 +699,45 @@ class PersistentRecordingManager {
         console.warn('[PersistentRecorder] Streamer init warning:', e);
       }
 
-      // MediaRecorder slicing every 4 seconds -> zero data loss on tab switches or interruptions!
+      // MediaRecorder slicing every 4 seconds -> zero local data loss in IndexedDB,
+      // and rolling 20s header-valid WebM/MP4 windows sent to Supabase Edge transcriber!
       const { mimeType } = getCompatibleAudioMimeType();
+      this.activeMimeType = mimeType || 'audio/webm;codecs=opus';
+      this.webmHeaderBytes = null;
+      this.windowBlobs = [];
       const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
       this.mediaRecorder = recorder;
+
+      let sliceInThisSegment = 0;
 
       recorder.ondataavailable = async (e) => {
         if (e.data && e.data.size > 0) {
           const idx = this.chunkIndex++;
-          const record = await saveLocalChunk(
+          const sliceNum = sliceInThisSegment++;
+
+          // Capture WebM EBML header from the very first slice of this MediaRecorder instance
+          if (sliceNum === 0) {
+            this.webmHeaderBytes = await extractWebmHeaderBytes(e.data);
+          }
+
+          // 1. Immediate 4s local backup in IndexedDB (survives crash/power-loss)
+          await saveLocalChunk(
             targetClientId,
             activeSessionId,
             idx,
             e.data,
             undefined,
-            this.state.meetingTitle || 'Relevamiento Integral 100 Preguntas'
+            this.state.meetingTitle || 'Relevamiento Integral 103 Preguntas'
           );
 
           this.setState({ chunksCount: this.state.chunksCount + 1 });
           this.saveDraftLocally();
 
-          sendChunkToEdgeTranscriber(record, {
-            questionId: '',
-            questionTitle: 'Relevamiento Integral',
-            meetingTitle: this.state.meetingTitle,
-            durationSeconds: 4,
-          }).then((res) => {
-            if (res.success) {
-              this.setState({ syncedChunks: this.state.syncedChunks + 1 });
-              if (res.transcription?.trim()) {
-                this.appendTranscriptSegment(res.transcription.trim());
-              }
-            } else {
-              uploadChunkToStorage(record).then((up) => {
-                if (up.success) {
-                  this.setState({ syncedChunks: this.state.syncedChunks + 1 });
-                }
-              });
-            }
-          });
+          // 2. Accumulate into 20s window (5 × 4s) and flush a header-valid audio file to Supabase!
+          this.windowBlobs.push(e.data);
+          if (this.windowBlobs.length >= 5) {
+            void this.flushCloudWindow(targetClientId, activeSessionId);
+          }
         }
       };
 
@@ -611,8 +759,13 @@ class PersistentRecordingManager {
 
       if (this.cloudSyncTimer) clearInterval(this.cloudSyncTimer);
       this.cloudSyncTimer = setInterval(() => {
-        this.syncDraftToSupabase('grabando');
+        this.syncDraftToSupabase('recording');
       }, 8000);
+
+      if (this.retryTimer) clearInterval(this.retryTimer);
+      this.retryTimer = setInterval(() => {
+        void this.drainPendingCloudQueue();
+      }, 30000);
     } catch (err: any) {
       console.error('[PersistentRecorder] Mic error:', err);
       this.setState({
@@ -640,6 +793,10 @@ class PersistentRecordingManager {
     if (this.cloudSyncTimer) {
       clearInterval(this.cloudSyncTimer);
       this.cloudSyncTimer = null;
+    }
+    if (this.retryTimer) {
+      clearInterval(this.retryTimer);
+      this.retryTimer = null;
     }
 
     // Flush any pending interim text into liveTranscript so nothing spoken in the last second is lost!
@@ -720,13 +877,19 @@ class PersistentRecordingManager {
       micError: customNotice || null,
     });
 
+    // Flush any remaining <20s tail window to Supabase so the last seconds are never lost!
+    if (this.windowBlobs.length > 0 && this.state.clientId && this.state.sessionId) {
+      await this.flushCloudWindow(this.state.clientId, this.state.sessionId);
+    }
+    await this.drainPendingCloudQueue();
+
     this.saveDraftLocally();
-    await this.syncDraftToSupabase('en_pausa');
+    await this.syncDraftToSupabase('paused');
     return combinedBlob;
   }
 
   /**
-   * Finalizes the session for automatic 100-question checkout & clears the active draft once processed.
+   * Finalizes the session for automatic 103-question checkout & persists full audio_url in Supabase.
    */
   public async stopForFinalCheckout(): Promise<{
     sessionId: string;
@@ -738,6 +901,7 @@ class PersistentRecordingManager {
     if (this.state.status === 'recording') {
       combinedBlob = await this.pauseRecording();
     } else {
+      await this.drainPendingCloudQueue();
       try {
         combinedBlob = await compileSessionAudioBlob(this.state.sessionId, this.state.clientId);
       } catch {
@@ -746,14 +910,24 @@ class PersistentRecordingManager {
     }
 
     if (combinedBlob && combinedBlob.size > 0 && this.state.clientId) {
-      const fullFileName = `${this.state.clientId}/${this.state.sessionId}_full.webm`;
-      supabase.storage
-        .from('gobernanza_audios')
-        .upload(fullFileName, combinedBlob, {
-          contentType: combinedBlob.type || 'audio/webm;codecs=opus',
-          upsert: true,
-        })
-        .catch(() => {});
+      const isMp4 = (combinedBlob.type || '').includes('mp4') || (combinedBlob.type || '').includes('aac');
+      const ext = isMp4 ? 'mp4' : 'webm';
+      const fullFileName = `${this.state.clientId}/${this.state.sessionId}_full.${ext}`;
+      try {
+        const { error: upErr } = await supabase.storage
+          .from('gobernanza_audios')
+          .upload(fullFileName, combinedBlob, {
+            contentType: combinedBlob.type || (isMp4 ? 'audio/mp4' : 'audio/webm;codecs=opus'),
+            upsert: true,
+          });
+        if (!upErr) {
+          await (supabase.from('gobernanza_entrevistas') as any)
+            .update({ audio_url: fullFileName })
+            .eq('id', this.state.sessionId);
+        }
+      } catch (e) {
+        console.warn('[PersistentRecorder] Full audio upload warning:', e);
+      }
     }
 
     return {
