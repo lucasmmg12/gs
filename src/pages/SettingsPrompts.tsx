@@ -16,6 +16,7 @@ import {
  Activity,
  Loader2,
  ChevronRight,
+ ChevronDown,
  AlertCircle,
 } from 'lucide-react';
 import {
@@ -55,6 +56,10 @@ export const SettingsPrompts: React.FC = () => {
  const [tokenLogs, setTokenLogs] = useState<AITokenUsageLog[]>([]);
  const [loadingTokens, setLoadingTokens] = useState(false);
  const [tokenModalOpen, setTokenModalOpen] = useState(false);
+ const [openEngine, setOpenEngine] = useState(false);
+ const [openRules, setOpenRules] = useState(false);
+ const [openPrompts, setOpenPrompts] = useState(false);
+ const [expandedPromptKey, setExpandedPromptKey] = useState<GSPromptKey | null>(null);
  const [toast, setToast] = useState<string | null>(null);
 
  const refreshTokenLogs = async () => {
@@ -251,15 +256,42 @@ export const SettingsPrompts: React.FC = () => {
  </div>
  </button>
 
- {/* Top Row: AI Provider & Official Document Compliance Summary */}
- <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
- {/* AI Provider Selector */}
- <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
- <div className="flex items-center justify-between">
- <h2 className="font-display text-sm font-bold text-slate-900 flex items-center gap-2 ">
- <Cpu className="w-4 h-4 text-[#17324D]" />
+ {/* Collapsible 1: Motor de Inteligencia Artificial y Política de Consumo */}
+ <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+ <button
+ type="button"
+ onClick={() => setOpenEngine((v) => !v)}
+ className="w-full px-5 py-4 flex items-center justify-between gap-4 hover:bg-slate-50/80 transition-colors cursor-pointer text-left"
+ >
+ <div className="flex items-center gap-3">
+ <div className="p-2 rounded-xl bg-[#EDF3F8] text-[#17324D]">
+ <Cpu className="w-4 h-4" />
+ </div>
+ <div>
+ <div className="flex flex-wrap items-center gap-2">
+ <h2 className="font-display text-sm font-bold text-slate-900">
  Motor de Inteligencia Artificial y Política de Consumo
  </h2>
+ <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+ Activo: {aiSettings.preferredProvider === 'anthropic' ? `Claude (${aiSettings.anthropicModel})` : `OpenAI (${aiSettings.openaiModel})`}
+ </span>
+ {aiSettings.anthropicApiKey?.trim() && (
+ <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+ Claude API Key lista
+ </span>
+ )}
+ </div>
+ <p className="text-xs text-slate-500 mt-0.5">
+ Configurá el proveedor activo (OpenAI GPT-5.5 o Anthropic Claude), API Key y prefijo de proyecto GS.
+ </p>
+ </div>
+ </div>
+ <ChevronDown className={`w-5 h-5 text-slate-400 shrink-0 transition-transform duration-200 ${openEngine ? 'rotate-180 text-[#17324D]' : ''}`} />
+ </button>
+
+ {openEngine && (
+ <div className="px-5 pb-5 pt-2 border-t border-slate-100 space-y-4">
+ <div className="flex justify-end">
  <button
  type="button"
  disabled={savingEngine}
@@ -422,14 +454,34 @@ export const SettingsPrompts: React.FC = () => {
  )}
  </div>
  </div>
+ )}
+ </div>
 
- {/* Compliance & Guardrails Card */}
- <div className="bg-slate-900 text-white rounded-2xl p-5 shadow-xs flex flex-col justify-between space-y-3">
- <div className="space-y-2.5">
- <div className="flex items-center gap-2 text-[#5EEAD4] text-[11px] font-bold ">
+ {/* Collapsible 2: Reglas de Oro Operativas GS */}
+ <div className="bg-slate-900 text-white rounded-2xl shadow-xs overflow-hidden">
+ <button
+ type="button"
+ onClick={() => setOpenRules((v) => !v)}
+ className="w-full px-5 py-4 flex items-center justify-between gap-4 hover:bg-slate-800/80 transition-colors cursor-pointer text-left"
+ >
+ <div className="flex items-center gap-3">
+ <div className="p-2 rounded-xl bg-white/10 text-[#5EEAD4]">
  <ShieldCheck className="w-4 h-4" />
+ </div>
+ <div>
+ <div className="font-display text-sm font-bold text-white">
  Reglas de Oro Operativas GS
  </div>
+ <p className="text-xs text-slate-400 mt-0.5">
+ Audio en texto plano, validación humana obligatoria (Semáforo Verde) y formatos oficiales homologados.
+ </p>
+ </div>
+ </div>
+ <ChevronDown className={`w-5 h-5 text-slate-400 shrink-0 transition-transform duration-200 ${openRules ? 'rotate-180 text-[#5EEAD4]' : ''}`} />
+ </button>
+
+ {openRules && (
+ <div className="px-5 pb-5 pt-2 border-t border-slate-800 space-y-3">
  <ul className="space-y-2 text-xs text-slate-300 leading-relaxed">
  <li className="flex items-start gap-2">
  <Mic className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
@@ -446,42 +498,70 @@ export const SettingsPrompts: React.FC = () => {
  <li className="flex items-start gap-2">
  <FileSpreadsheet className="w-3.5 h-3.5 text-sky-400 shrink-0 mt-0.5" />
  <span>
- <strong>Formatos homologados:</strong> Exportación estricta en <code>.DOCX</code> (Minuta Rev0 & Diagnóstico 360°) y <code>.XLSX</code> de 6 hojas con fórmulas vivas.
+ <strong>Formatos homologados:</strong> Exportación estricta en <code>.DOCX</code> (Minuta Rev0, OMV & Diagnóstico 360° Rev10), <code>.PDF</code> y <code>.XLSX</code> de 6 hojas con fórmulas vivas.
  </span>
  </li>
  </ul>
- </div>
  <div className="pt-2 border-t border-slate-800 text-[11px] text-slate-400">
  Importante: Mantener la estructura de salida de los prompts garantiza que las tablas Word y fórmulas Excel no pierdan campos.
  </div>
  </div>
+ )}
  </div>
 
- {/* Main Prompt Editor Grid */}
- <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
- {/* Left List of 6 Official Prompts */}
- <div className="lg:col-span-4 space-y-2.5">
- <h3 className="font-display text-xs font-bold text-slate-500 px-1">
- Prompts Metodológicos Editables (6)
- </h3>
+ {/* Collapsible 3: Prompts Metodológicos Editables (6) */}
+ <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+ <button
+ type="button"
+ onClick={() => setOpenPrompts((v) => !v)}
+ className="w-full px-5 py-4 flex items-center justify-between gap-4 hover:bg-slate-50/80 transition-colors cursor-pointer text-left"
+ >
+ <div className="flex items-center gap-3">
+ <div className="p-2 rounded-xl bg-[#EDF3F8] text-[#17324D]">
+ <Sparkles className="w-4 h-4" />
+ </div>
+ <div>
+ <div className="flex items-center gap-2">
+ <h2 className="font-display text-sm font-bold text-slate-900">
+ Prompts Metodológicos Editables ({PROMPT_ORDER.length})
+ </h2>
+ <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">
+ Etapas 0 a 4 · Transversal
+ </span>
+ </div>
+ <p className="text-xs text-slate-500 mt-0.5">
+ Desplegá para revisar, editar o restaurar cualquiera de las 6 instrucciones del sistema (System Prompts).
+ </p>
+ </div>
+ </div>
+ <ChevronDown className={`w-5 h-5 text-slate-400 shrink-0 transition-transform duration-200 ${openPrompts ? 'rotate-180 text-[#17324D]' : ''}`} />
+ </button>
+
+ {openPrompts && (
+ <div className="px-5 pb-5 pt-2 border-t border-slate-100 space-y-2.5">
  {PROMPT_ORDER.map((key) => {
  const item = prompts[key];
- const active = selectedKey === key;
+ const isExpanded = expandedPromptKey === key;
  return (
- <button
+ <div
  key={key}
- type="button"
- onClick={() => setSelectedKey(key)}
- className={`w-full text-left p-4 rounded-xl border transition-all ${
- active
- ? 'bg-white border-2 border-[#17324D] shadow-sm'
- : 'bg-white border-slate-200 hover:border-slate-300'
+ className={`rounded-xl border transition-all overflow-hidden ${
+ isExpanded ? 'border-[#17324D] bg-white shadow-xs' : 'border-slate-200 bg-slate-50/40'
  }`}
  >
- <div className="flex items-center justify-between gap-2 mb-1">
+ <button
+ type="button"
+ onClick={() => {
+ setSelectedKey(key);
+ setExpandedPromptKey((prev) => (prev === key ? null : key));
+ }}
+ className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors cursor-pointer text-left"
+ >
+ <div className="min-w-0">
+ <div className="flex flex-wrap items-center gap-2 mb-1">
  <span
  className={`px-2 py-0.5 rounded text-[10px] font-bold ${
- active ? 'bg-[#17324D] text-white' : 'bg-slate-100 text-slate-600'
+ isExpanded ? 'bg-[#17324D] text-white' : 'bg-slate-200/80 text-slate-700'
  }`}
  >
  {item.stageBadge}
@@ -489,31 +569,22 @@ export const SettingsPrompts: React.FC = () => {
  <span className="text-[10px] font-mono text-slate-400">{item.prompt_key}</span>
  </div>
  <h4 className="font-display text-xs font-bold text-slate-900">{item.title}</h4>
- <p className="text-[11px] text-slate-500 mt-1 line-clamp-2">{item.description}</p>
+ <p className="text-[11px] text-slate-500 mt-0.5 line-clamp-1">{item.description}</p>
+ </div>
+ <ChevronDown className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${isExpanded ? 'rotate-180 text-[#17324D]' : ''}`} />
  </button>
- );
- })}
- </div>
 
- {/* Right Editor */}
- <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4 flex flex-col">
- <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
- <div>
- <span className="text-[10px] font-bold text-[#17324D]">
- {currentPrompt.stageBadge} · Clave BD: {currentPrompt.prompt_key}
+ {isExpanded && (
+ <div className="px-4 pb-4 pt-3 border-t border-slate-100 space-y-3 bg-white">
+ <div className="flex flex-wrap items-center justify-between gap-2">
+ <span className="text-[11px] text-slate-500">
+ Última edición: {new Date(item.updated_at).toLocaleDateString('es-AR')} ({item.updated_by})
  </span>
- <h3 className="font-display text-lg font-bold text-slate-900 flex items-center gap-2 mt-0.5">
- <Sparkles className="w-4 h-4 text-[#17324D]" />
- {currentPrompt.title}
- </h3>
- <p className="text-xs text-slate-500 mt-0.5">{currentPrompt.description}</p>
- </div>
-
- <div className="flex items-center gap-2 shrink-0">
+ <div className="flex items-center gap-2">
  <button
  type="button"
  onClick={handleRestoreFactoryPrompt}
- className="px-3 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5"
+ className="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
  title="Restaurar prompt oficial de fábrica Estudio GS"
  >
  <RotateCcw className="w-3.5 h-3.5" />
@@ -523,34 +594,31 @@ export const SettingsPrompts: React.FC = () => {
  type="button"
  disabled={saving}
  onClick={handleSaveCurrentPrompt}
- className="px-4 py-2 rounded-xl bg-[#17324D] hover:bg-[#521523] text-white text-xs font-bold flex items-center gap-1.5 shadow-sm disabled:opacity-60"
+ className="px-3.5 py-1.5 rounded-lg bg-[#17324D] hover:bg-[#0D9488] text-white text-xs font-bold flex items-center gap-1.5 shadow-xs disabled:opacity-60 cursor-pointer"
  >
  <Save className="w-3.5 h-3.5" />
  {saving ? 'Guardando...' : 'Guardar Prompt'}
  </button>
  </div>
  </div>
-
- <div className="space-y-1.5 flex-1 flex flex-col">
- <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
- <span>Instrucción del Sistema (System Prompt de Estudio GS)</span>
- <span className="text-[11px] font-normal text-slate-400">
- Última edición: {new Date(currentPrompt.updated_at).toLocaleDateString('es-AR')} ({currentPrompt.updated_by})
- </span>
- </label>
  <textarea
- rows={16}
- value={currentPrompt.prompt_text}
+ rows={14}
+ value={item.prompt_text}
  onChange={(e) =>
  setPrompts((prev) => ({
  ...prev,
- [selectedKey]: { ...currentPrompt, prompt_text: e.target.value },
+ [key]: { ...item, prompt_text: e.target.value },
  }))
  }
- className="w-full flex-1 rounded-xl border border-slate-300 focus:border-[#17324D] focus:ring-1 focus:ring-[#17324D] p-4 font-mono text-xs text-slate-800 leading-relaxed bg-slate-50/60"
+ className="w-full rounded-xl border border-slate-300 focus:border-[#17324D] focus:ring-1 focus:ring-[#17324D] p-4 font-mono text-xs text-slate-800 leading-relaxed bg-slate-50/60"
  />
  </div>
+ )}
  </div>
+ );
+ })}
+ </div>
+ )}
  </div>
 
  <TokenUsageAuditModal
