@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import type { Database } from '../lib/database.types';
-import { Building2, Search, Plus, ChevronRight, Activity, Layers, X, Loader2, KeyRound, Eye, EyeOff, Mail, Lock, UserCheck, Copy, Check, RefreshCw, CheckCircle2 } from 'lucide-react';
+import { Building2, Search, Plus, ChevronRight, Activity, Layers, X, Loader2, Eye, EyeOff, Mail, Lock, UserCheck, Copy, Check, RefreshCw, CheckCircle2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { syncPublicOrgsDirectoryToDb, saveOrgWorkspaceToDb } from '../lib/gsCloudSync';
 import { StepAssistantBanner } from '../components/StepAssistantBanner';
@@ -269,16 +269,9 @@ export default function Clients() {
  />
  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
  <div>
- <div className="flex items-center gap-2 mb-1">
- <span className="h-2 w-2 rounded-full bg-[#0D9488]" />
- <span className="text-[11px] font-semibold text-[#0D9488]">Cartera Corporativa</span>
- </div>
  <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#17324D]">
  Directorio de Clientes
  </h1>
- <p className="mt-1 text-sm text-slate-500">
- Gestione los expedientes 360°, sesiones grabadas, Master Plans y códigos de acceso al Portal Ejecutivo.
- </p>
  </div>
  <button 
  onClick={handleOpenNewClientModal}
@@ -336,10 +329,6 @@ export default function Clients() {
  </div>
  </div>
  <div className="flex items-center gap-3">
- <span className="hidden sm:inline-flex items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1 text-[11px] font-mono font-semibold text-slate-600 border border-slate-200" title="Código Privado de Portal para este Cliente">
- <KeyRound className="h-3 w-3 text-[#0D9488]" />
- {(client as unknown as { portal_access_code?: string }).portal_access_code || 'GS-DEMO-2026'}
- </span>
  <Link
  to={`/portal/${client.id}`}
  onClick={(e) => e.stopPropagation()}
@@ -349,9 +338,6 @@ export default function Clients() {
  <Eye className="h-3 w-3" />
  Portal Cliente
  </Link>
- <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 border border-emerald-200">
- Activo
- </span>
  <ChevronRight className="h-4 w-4 text-slate-400 group-hover:text-[#0D9488] group-hover:translate-x-0.5 transition-all" />
  </div>
  </Link>
