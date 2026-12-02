@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { Fragment, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { persistentRecorder } from '../../lib/persistentRecorder';
@@ -158,43 +158,32 @@ export default function ClientRecordingsHistory({
  });
 
  return (
- <div className="space-y-6">
- {/* Header with Search & Filter */}
- <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
- <div>
- <div className="flex items-center gap-2 mb-1">
- <Volume2 className="w-4 h-4 text-[#0D9488]" />
- <span className="text-[11px] font-semibold text-[#0D9488]">
- Repositorio de Audios & Transcripciones
- </span>
- </div>
- <h2 className="font-display text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
+ <div className="space-y-3">
+ {/* Compact Header with Search & Filter */}
+ <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white px-4 py-3 rounded-xl border border-slate-200 shadow-2xs">
+ <div className="flex items-center gap-2.5 min-w-0">
+ <Volume2 className="w-4 h-4 text-[#0D9488] shrink-0" />
+ <h2 className="font-display text-sm font-bold text-slate-900 tracking-tight truncate">
  Historial de Grabaciones ({filtered.length})
  </h2>
- <p className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-2">
- <span>Grabaciones seguras, transcripciones de Whisper y minutas de {clientName}.</span>
- <span className="font-mono text-[10px] text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200 font-semibold">
- id_cliente: {clientId}
- </span>
- </p>
  </div>
 
  <div className="flex flex-wrap items-center gap-2">
  <div className="relative">
- <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+ <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
  <input
  type="text"
  value={searchQuery}
  onChange={e => setSearchQuery(e.target.value)}
- placeholder="Buscar en grabaciones..."
- className="pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 focus:border-[#0D9488] focus:outline-none w-48 sm:w-56 bg-slate-50/50"
+ placeholder="Buscar grabación..."
+ className="pl-8 pr-2.5 py-1 text-xs rounded-lg border border-slate-200 focus:border-[#0D9488] focus:outline-none w-44 sm:w-52 bg-slate-50/50"
  />
  </div>
 
  <select
  value={filterType}
  onChange={e => setFilterType(e.target.value)}
- className="px-3 py-1.5 text-xs rounded-xl border border-slate-200 focus:border-[#0D9488] focus:outline-none font-medium bg-slate-50/50 text-slate-700"
+ className="px-2.5 py-1 text-xs rounded-lg border border-slate-200 focus:border-[#0D9488] focus:outline-none font-medium bg-slate-50/50 text-slate-700"
  >
  <option value="all">Todos los Tipos</option>
  <option value="kickoff">Kick off (OMV)</option>
@@ -204,7 +193,7 @@ export default function ClientRecordingsHistory({
 
  <button
  onClick={fetchRecordings}
- className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-xs transition-colors"
+ className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer"
  title="Actualizar listado"
  >
  <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -212,87 +201,99 @@ export default function ClientRecordingsHistory({
  </div>
  </div>
 
- {/* Grid or List of Recordings */}
+ {/* Compact Excel-Style Spreadsheet Table */}
  {loading ? (
- <div className="bg-white p-12 rounded-2xl border border-slate-200 text-center space-y-3">
- <RefreshCw className="w-6 h-6 text-[#0D9488] animate-spin mx-auto" />
+ <div className="bg-white p-8 rounded-xl border border-slate-200 text-center space-y-2">
+ <RefreshCw className="w-5 h-5 text-[#0D9488] animate-spin mx-auto" />
  <p className="text-xs font-semibold text-slate-500">Cargando grabaciones del cliente...</p>
  </div>
  ) : filtered.length === 0 ? (
- <div className="bg-white p-12 rounded-2xl border border-dashed border-slate-200 text-center space-y-3">
- <FileText className="w-8 h-8 text-slate-400 mx-auto" />
+ <div className="bg-white p-8 rounded-xl border border-dashed border-slate-200 text-center space-y-2.5">
+ <FileText className="w-6 h-6 text-slate-400 mx-auto" />
  <p className="text-xs font-medium text-slate-600">
  No se encontraron grabaciones registradas con los filtros actuales.
  </p>
  {onNewRecording && (
  <button
  onClick={() => onNewRecording('diagnostico')}
- className="px-4 py-2 bg-[#0D9488] hover:bg-[#0F766E] text-white rounded-xl text-xs font-semibold shadow-xs transition-all"
+ className="px-3.5 py-1.5 bg-[#0D9488] hover:bg-[#0F766E] text-white rounded-lg text-xs font-semibold shadow-xs transition-all cursor-pointer"
  >
  Iniciar Primera Grabación
  </button>
  )}
  </div>
  ) : (
- <div className="space-y-3">
- {filtered.map(rec => {
+ <div className="bg-white rounded-xl border border-slate-300 shadow-2xs overflow-x-auto">
+ <table className="w-full border-collapse text-left text-xs">
+ <thead>
+ <tr className="bg-[#17324D] text-white text-[11px] uppercase tracking-wider">
+ <th className="py-2 px-2.5 font-semibold border-r border-white/15 w-9 text-center">#</th>
+ <th className="py-2 px-3 font-semibold border-r border-white/15">Sesión / Grabación</th>
+ <th className="py-2 px-2.5 font-semibold border-r border-white/15 whitespace-nowrap">Tipo</th>
+ <th className="py-2 px-2.5 font-semibold border-r border-white/15 whitespace-nowrap">Estado</th>
+ <th className="py-2 px-2.5 font-semibold border-r border-white/15 whitespace-nowrap">Fecha / Hora</th>
+ <th className="py-2 px-2.5 font-semibold border-r border-white/15 whitespace-nowrap text-right">Duración</th>
+ <th className="py-2 px-2.5 font-semibold text-right whitespace-nowrap">Acciones</th>
+ </tr>
+ </thead>
+ <tbody className="divide-y divide-slate-200">
+ {filtered.map((rec, idx) => {
  const isExpanded = expandedId === rec.id;
  const audioSrc = audioUrlMap[rec.id];
 
  return (
- <div
- key={rec.id}
- className="bg-white rounded-2xl border border-slate-200 shadow-xs hover:border-slate-300 hover:shadow-md transition-all overflow-hidden"
+ <Fragment key={rec.id}>
+ <tr
+ className={`transition-colors ${
+ idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'
+ } hover:bg-teal-50/40`}
  >
- {/* Main Card Header */}
- <div className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
- <div className="space-y-1.5 flex-1">
- <div className="flex flex-wrap items-center gap-2">
- <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
- rec.meeting_type === 'kickoff' 
+ <td className="py-1.5 px-2.5 text-center font-mono text-[11px] text-slate-400 border-r border-slate-200">
+ {idx + 1}
+ </td>
+ <td className="py-1.5 px-3 font-semibold text-slate-900 border-r border-slate-200 max-w-xs truncate">
+ {rec.titulo || 'Auditoría General'}
+ </td>
+ <td className="py-1.5 px-2.5 border-r border-slate-200 whitespace-nowrap">
+ <span
+ className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+ rec.meeting_type === 'kickoff'
  ? 'bg-purple-50 text-purple-700 border border-purple-200'
  : rec.meeting_type === 'seguimiento_trimestral'
  ? 'bg-blue-50 text-blue-700 border border-blue-200'
- : 'bg-rose-50 text-[#0D9488] border border-rose-200'
- }`}>
+ : 'bg-teal-50 text-[#0F766E] border border-teal-200'
+ }`}
+ >
  {rec.meeting_type === 'kickoff'
  ? 'Kickoff'
  : rec.meeting_type === 'seguimiento_trimestral'
- ? 'Seguimiento trimestral'
+ ? 'Seguimiento'
  : 'Diagnóstico'}
  </span>
-
- <span className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-medium ${
+ </td>
+ <td className="py-1.5 px-2.5 border-r border-slate-200 whitespace-nowrap">
+ <span
+ className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-medium ${
  rec.validation_status === 'accepted'
  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
  : 'bg-slate-100 text-slate-600 border border-slate-200'
- }`}>
- {rec.validation_status === 'accepted' ? '✓ Check out Validado' : 'Pendiente Validación'}
+ }`}
+ >
+ {rec.validation_status === 'accepted' ? '✓ Validado' : 'Pendiente'}
  </span>
-
- <span className="text-slate-400 text-xs font-mono">
- {new Date(rec.created_at).toLocaleDateString('es-AR')} • {new Date(rec.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}
- </span>
- </div>
-
- <h3 className="font-display text-base font-bold text-slate-900 tracking-tight">
- {rec.titulo || 'Auditoría General'}
- </h3>
-
- {rec.resumen && (
- <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
- {rec.resumen}
- </p>
- )}
- </div>
-
- {/* Actions & Player */}
- <div className="flex flex-wrap items-center gap-2.5 shrink-0">
- <div className="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-mono font-semibold text-slate-700">
- <Clock className="w-3.5 h-3.5 text-slate-400" />
+ </td>
+ <td className="py-1.5 px-2.5 border-r border-slate-200 whitespace-nowrap font-mono text-[11px] text-slate-500">
+ {new Date(rec.created_at).toLocaleDateString('es-AR')}{' '}
+ {new Date(rec.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}
+ </td>
+ <td className="py-1.5 px-2.5 border-r border-slate-200 whitespace-nowrap text-right font-mono text-[11px] font-semibold text-slate-700">
+ <span className="inline-flex items-center gap-1">
+ <Clock className="w-3 h-3 text-slate-400" />
  {formatDuration(rec.duracion_segundos)}
- </div>
-
+ </span>
+ </td>
+ <td className="py-1.5 px-2.5 whitespace-nowrap text-right">
+ <div className="inline-flex items-center gap-1.5">
  <button
  type="button"
  onClick={async () => {
@@ -307,63 +308,60 @@ export default function ClientRecordingsHistory({
  });
  navigate(`/clients/${clientId}/meetings/live`);
  }}
- className="px-3 py-1.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold text-xs shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
- title="Continuar grabando sobre esta misma conversación sin perder lo anterior"
+ className="px-2 py-1 rounded bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+ title="Continuar grabando sobre esta sesión"
  >
- <Play className="w-3 h-3 fill-white" /> Continuar
+ <Play className="w-2.5 h-2.5 fill-white" /> Continuar
  </button>
 
  <button
  onClick={() => handleExportPDF(rec)}
- className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-xs shadow-xs transition-all flex items-center gap-1.5"
+ className="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-[11px] inline-flex items-center gap-1 cursor-pointer"
  title="Descargar entregable en PDF"
  >
- <Download className="w-3.5 h-3.5 text-slate-500" /> PDF
+ <Download className="w-3 h-3 text-slate-500" /> PDF
  </button>
 
  <button
  onClick={() => setExpandedId(isExpanded ? null : rec.id)}
- className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-xs transition-colors"
- title={isExpanded ? 'Contraer' : 'Ver detalle'}
+ className={`p-1 rounded border transition-colors cursor-pointer ${
+ isExpanded
+ ? 'bg-[#17324D] text-white border-[#17324D]'
+ : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+ }`}
+ title={isExpanded ? 'Contraer' : 'Ver audio y transcripción'}
  >
- {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+ {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
  </button>
  </div>
- </div>
+ </td>
+ </tr>
 
- {/* Audio Player Strip */}
+ {isExpanded && (
+ <tr className="bg-slate-50/90">
+ <td colSpan={7} className="p-4 border-t border-slate-200 space-y-3">
  {audioSrc && (
- <div className="bg-slate-50/70 px-5 py-2.5 border-t border-slate-100 flex items-center gap-3">
+ <div className="bg-white px-3 py-2 rounded-lg border border-slate-200 flex items-center gap-3">
  <Volume2 className="w-4 h-4 text-[#0D9488] shrink-0" />
- <audio 
- controls 
- src={audioSrc} 
- className="w-full h-8"
- preload="none"
- >
+ <audio controls src={audioSrc} className="w-full h-8" preload="none">
  Tu navegador no soporta el elemento de audio.
  </audio>
  </div>
  )}
 
- {/* Expanded Details */}
- {isExpanded && (
- <div className="p-5 border-t border-slate-200 bg-slate-50/50 space-y-4 animate-in fade-in duration-200">
- {/* Resumen */}
  {rec.resumen && (
- <div className="space-y-1.5">
+ <div className="space-y-1">
  <h4 className="font-display text-xs font-bold text-slate-900 flex items-center gap-1.5">
  <FileText className="w-3.5 h-3.5 text-[#0D9488]" /> Resumen Ejecutivo
  </h4>
- <p className="text-xs text-slate-700 bg-white p-3.5 rounded-xl border border-slate-200 leading-relaxed">
+ <p className="text-xs text-slate-700 bg-white p-3 rounded-lg border border-slate-200 leading-relaxed">
  {rec.resumen}
  </p>
  </div>
  )}
 
- {/* OMV Deliverable if Kickoff */}
  {rec.omv_deliverable?.vision_3_years && (
- <div className="space-y-1.5 bg-purple-50/50 p-4 rounded-xl border border-purple-200">
+ <div className="bg-purple-50/50 p-3 rounded-lg border border-purple-200">
  <span className="font-display text-xs font-bold text-purple-800 flex items-center gap-1.5">
  <Target className="w-3.5 h-3.5" /> Entregable OMV (Visión a 3 Años)
  </span>
@@ -373,8 +371,7 @@ export default function ClientRecordingsHistory({
  </div>
  )}
 
- {/* Check out Validation details */}
- <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-white p-3.5 rounded-xl border border-slate-200 text-xs">
+ <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-white p-3 rounded-lg border border-slate-200 text-xs">
  <div>
  <span className="text-[10px] font-semibold text-slate-400">
  Validado en Check out por:
@@ -393,22 +390,24 @@ export default function ClientRecordingsHistory({
  </div>
  </div>
 
- {/* Transcripción Whisper Completa */}
  {rec.transcripcion && (
- <details className="border border-slate-200 rounded-xl bg-white p-3">
+ <details className="border border-slate-200 rounded-lg bg-white p-2.5">
  <summary className="text-xs font-semibold text-slate-700 cursor-pointer hover:text-[#0D9488]">
  Ver Transcripción Completa de Whisper
  </summary>
- <div className="mt-3 p-3 bg-slate-50 rounded-lg text-xs font-mono text-slate-700 max-h-60 overflow-y-auto whitespace-pre-wrap leading-relaxed border border-slate-100">
+ <div className="mt-2 p-3 bg-slate-50 rounded-lg text-xs font-mono text-slate-700 max-h-56 overflow-y-auto whitespace-pre-wrap leading-relaxed border border-slate-100">
  {rec.transcripcion}
  </div>
  </details>
  )}
- </div>
+ </td>
+ </tr>
  )}
- </div>
+ </Fragment>
  );
  })}
+ </tbody>
+ </table>
  </div>
  )}
  </div>
