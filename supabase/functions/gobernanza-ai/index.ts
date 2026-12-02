@@ -401,7 +401,7 @@ Incluí 4 a 8 cifrasClave, 6 hallazgosEstrategicos y 6 objetivosEstrategicos (OE
 
     // 5. GENERADOR DE INFORME PRELIMINAR OMV (Círculo Virtuoso de la Acción — Paso 1)
     if (action === 'generate_omv_report') {
-      const { client_name, rubro, location, project_code, horizon_date, omv_seed, answered_summary } = body;
+      const { client_name, rubro, location, project_code, horizon_date, omv_seed, answered_summary } = payload || {};
       const horizonLabel = horizon_date || `agosto de ${new Date().getFullYear() + 3}`;
       const omvPrompt = `Eres un Socio Director de GS Consultora experto en el método Círculo Virtuoso de la Acción (CVA).
 Debes redactar el "Informe Preliminar de Objetivo Material Visualizado (OMV)" para "${client_name}" (Rubro: ${rubro || 'PyME'}, Ubicación: ${location || 'Argentina'}, Proyecto: ${project_code || '26-028'}).

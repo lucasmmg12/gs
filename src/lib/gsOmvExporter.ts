@@ -114,13 +114,15 @@ export async function generateOmvReportData(params: {
     const { data: fnData, error } = await supabase.functions.invoke('gobernanza-ai', {
       body: {
         action: 'generate_omv_report',
-        client_name: params.clientName,
-        rubro: params.rubro || 'PyME en profesionalización',
-        location: params.location || 'Argentina',
-        project_code: params.projectCode || '26-028',
-        horizon_date: horizonDate,
-        omv_seed: params.omvSeed || '',
-        answered_summary: params.answeredSummary || [],
+        payload: {
+          client_name: params.clientName,
+          rubro: params.rubro || 'PyME en profesionalización',
+          location: params.location || 'Argentina',
+          project_code: params.projectCode || '26-028',
+          horizon_date: horizonDate,
+          omv_seed: params.omvSeed || '',
+          answered_summary: params.answeredSummary || [],
+        },
       },
     });
 
