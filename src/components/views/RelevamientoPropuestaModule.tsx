@@ -307,43 +307,58 @@ export const RelevamientoPropuestaModule: React.FC<RelevamientoPropuestaModulePr
  </div>
  </div>
 
- <div className="space-y-3 text-xs">
+ <div className="space-y-4 text-xs">
  <div>
- <label className="block font-bold text-slate-700 mb-1">
+ <label className="block font-bold text-slate-700 mb-1.5">
  1. Dolores y Necesidades Declaradas en la 1ª Charla
  </label>
  <textarea
- rows={4}
+ rows={7}
  value={state.declaredPains}
  onChange={(e) => setState((s) => ({ ...s, declaredPains: e.target.value }))}
+ onInput={(e) => {
+ const el = e.currentTarget;
+ el.style.height = 'auto';
+ el.style.height = `${Math.max(170, el.scrollHeight)}px`;
+ }}
  placeholder="Principales motivos por los que nos contactan, dolores societarios, operativos o comerciales..."
- className="w-full rounded-xl border border-slate-300 p-3 text-slate-800 leading-relaxed"
+ className="w-full min-h-[170px] rounded-xl border border-slate-300 focus:border-[#0D9488] focus:ring-2 focus:ring-[#0D9488]/15 focus:outline-none p-3.5 text-sm text-slate-800 leading-relaxed resize-y"
  />
  </div>
 
  <div>
- <label className="block font-bold text-slate-700 mb-1 flex items-center gap-1.5">
+ <label className="block font-bold text-slate-700 mb-1.5 flex items-center gap-1.5">
  <Sparkles className="w-3.5 h-3.5 text-[#17324D]" />
  2. Diagnóstico Preliminar Comercial (Para presentar junto al presupuesto)
  </label>
  <textarea
- rows={4}
+ rows={7}
  value={state.initialAssessment}
  onChange={(e) => setState((s) => ({ ...s, initialAssessment: e.target.value }))}
+ onInput={(e) => {
+ const el = e.currentTarget;
+ el.style.height = 'auto';
+ el.style.height = `${Math.max(170, el.scrollHeight)}px`;
+ }}
  placeholder="Cómo vemos hoy a la empresa y dónde generará mayor retorno el ordenamiento metodológico GS..."
- className="w-full rounded-xl border border-slate-300 p-3 text-slate-800 leading-relaxed"
+ className="w-full min-h-[170px] rounded-xl border border-slate-300 focus:border-[#0D9488] focus:ring-2 focus:ring-[#0D9488]/15 focus:outline-none p-3.5 text-sm text-slate-800 leading-relaxed resize-y"
  />
  </div>
 
  <div>
- <label className="block font-bold text-slate-700 mb-1">
+ <label className="block font-bold text-slate-700 mb-1.5">
  3. Alcance Metodológico Propuesto ({state.estimatedSessionsDiagnostic})
  </label>
  <textarea
- rows={3}
+ rows={7}
  value={state.proposedScope}
  onChange={(e) => setState((s) => ({ ...s, proposedScope: e.target.value }))}
- className="w-full rounded-xl border border-slate-300 p-3 text-slate-800 leading-relaxed bg-slate-50/70"
+ onInput={(e) => {
+ const el = e.currentTarget;
+ el.style.height = 'auto';
+ el.style.height = `${Math.max(170, el.scrollHeight)}px`;
+ }}
+ className="w-full min-h-[170px] rounded-xl border border-slate-300 focus:border-[#0D9488] focus:ring-2 focus:ring-[#0D9488]/15 focus:outline-none p-3.5 text-sm text-slate-800 leading-relaxed bg-slate-50/70 resize-y"
  />
  </div>
  </div>
