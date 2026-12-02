@@ -108,10 +108,10 @@ export default function Login() {
  <div className="min-h-screen w-full grid grid-cols-1 lg:grid-cols-12 bg-[#F8FAFC]">
  {/* Left Showcase Panel (Ambient Video + Institutional Navy/Teal Architecture) */}
  <div className="hidden lg:flex lg:col-span-6 xl:col-span-7 relative overflow-hidden bg-gradient-to-br from-[#0F2438] via-[#17324D] to-[#134E4A] text-white p-12 xl:p-16 flex-col justify-between">
- {/* Ambient Background Video (place Flow MP4 at public/videos/login-hero-bg.mp4) */}
+ {/* Ambient Background Video */}
  <video
- className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55"
- src="/videos/login-hero-bg.mp4"
+ className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-70"
+ src="/Abstract_glass_panels_and_data_99f07421.mp4"
  autoPlay
  loop
  muted
@@ -121,7 +121,7 @@ export default function Login() {
  }}
  />
  {/* Readability Scrim over Video */}
- <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#0F2438]/82 via-[#17324D]/70 to-[#134E4A]/78" />
+ <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0F2438]/85 via-[#0F2438]/60 to-[#134E4A]/45" />
  {/* Ambient Decorative Glows */}
  <div className="pointer-events-none absolute -top-24 -right-24 h-96 w-96 rounded-full bg-[#0D9488]/25 blur-3xl" />
  <div className="pointer-events-none absolute bottom-0 left-12 h-80 w-80 rounded-full bg-sky-400/10 blur-3xl" />
