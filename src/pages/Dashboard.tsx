@@ -6,14 +6,9 @@ import {
  FileText,
  Activity,
  ChevronRight,
- Plus,
- Sparkles,
- BookOpen,
  ArrowUpRight,
- KeyRound,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { askGrowyContextual } from '../components/StepAssistantBanner';
 
 export default function Dashboard() {
  const [clientsCount, setClientsCount] = useState(0);
@@ -47,56 +42,18 @@ export default function Dashboard() {
  return (
  <div className="space-y-7 max-w-7xl mx-auto pb-12">
  {/* Figma Hero Header Bento */}
- <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0F2438] via-[#17324D] to-[#115E59] text-white p-7 sm:p-9 shadow-[0_18px_40px_-14px_rgba(23,50,77,0.3)]">
+ <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0F2438] via-[#17324D] to-[#115E59] text-white p-7 sm:p-8 shadow-[0_18px_40px_-14px_rgba(23,50,77,0.3)]">
  <div className="pointer-events-none absolute -right-16 -top-20 h-72 w-72 rounded-full bg-[#2DD4BF]/15 blur-3xl" />
- <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
- <div className="space-y-2 max-w-2xl">
- <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-medium text-[#5EEAD4]">
- <span className="h-1.5 w-1.5 rounded-full bg-[#2DD4BF] animate-pulse" />
- Centro de Control Estratégico · Estudio GS
- </span>
+ <div className="relative z-10">
  <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">
  Panel Ejecutivo de Consultoría
  </h1>
- <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
- Supervise el avance del Diagnóstico 360°, la evolución matemática del Pentágono (IME/IRE) y la publicación auditada en el Portal de cada empresa cliente.
- </p>
- </div>
-
- <div className="flex flex-wrap items-center gap-3 shrink-0">
- <Link
- to="/clients"
- className="btn-nordic-teal px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2"
- >
- <Plus className="h-4 w-4" />
- Gestionar Cartera
- </Link>
- <Link
- to="/knowledge"
- className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-semibold flex items-center gap-2 transition-colors"
- >
- <BookOpen className="h-4 w-4 text-[#5EEAD4]" />
- Manual & PPTX
- </Link>
- <button
- type="button"
- onClick={() =>
- askGrowyContextual(
- 'Dame un panorama general de cómo gestionar mi cartera de clientes hoy desde el Panel Ejecutivo.'
- )
- }
- className="px-4 py-2.5 rounded-xl bg-white text-[#17324D] hover:bg-slate-100 text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer shadow-xs"
- >
- <Sparkles className="h-4 w-4 text-[#0D9488]" />
- Consultar a Growy
- </button>
- </div>
  </div>
  </div>
 
  {/* 4 Bento Metric Cards */}
  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
- <div className="figma-card figma-card-hover p-5 flex flex-col justify-between">
+ <div className="figma-card figma-card-hover p-5">
  <div className="flex items-start justify-between">
  <div>
  <p className="text-xs font-medium text-slate-500">Empresas Activas</p>
@@ -108,13 +65,9 @@ export default function Dashboard() {
  <Building2 className="h-5 w-5" />
  </div>
  </div>
- <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px]">
- <span className="text-slate-500">Aislamiento multi-tenant</span>
- <span className="font-semibold text-[#0D9488]">100% Activo</span>
- </div>
  </div>
 
- <div className="figma-card figma-card-hover p-5 flex flex-col justify-between">
+ <div className="figma-card figma-card-hover p-5">
  <div className="flex items-start justify-between">
  <div>
  <p className="text-xs font-medium text-slate-500">Madurez Promedio (IME)</p>
@@ -126,15 +79,9 @@ export default function Dashboard() {
  <Activity className="h-5 w-5" />
  </div>
  </div>
- <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px]">
- <span className="text-emerald-700 font-medium bg-emerald-50 px-2 py-0.5 rounded-full">
- +0.8 pts trimestral
- </span>
- <span className="text-slate-400">Meta trienal: 8.0</span>
- </div>
  </div>
 
- <div className="figma-card figma-card-hover p-5 flex flex-col justify-between">
+ <div className="figma-card figma-card-hover p-5">
  <div className="flex items-start justify-between">
  <div>
  <p className="text-xs font-medium text-slate-500">Sesiones Grabadas</p>
@@ -146,13 +93,9 @@ export default function Dashboard() {
  <Calendar className="h-5 w-5" />
  </div>
  </div>
- <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px]">
- <span className="text-slate-500">Audio → 103 preguntas (11 áreas)</span>
- <span className="font-semibold text-[#17324D]">IA Auditada</span>
- </div>
  </div>
 
- <div className="figma-card figma-card-hover p-5 flex flex-col justify-between">
+ <div className="figma-card figma-card-hover p-5">
  <div className="flex items-start justify-between">
  <div>
  <p className="text-xs font-medium text-slate-500">Minutas en Revisión</p>
@@ -163,12 +106,6 @@ export default function Dashboard() {
  <div className="h-10 w-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
  <FileText className="h-5 w-5" />
  </div>
- </div>
- <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px]">
- <span className="text-amber-700 font-medium bg-amber-50 px-2 py-0.5 rounded-full">
- Filtro humano GS
- </span>
- <span className="text-slate-400">Previo a Portal</span>
  </div>
  </div>
  </div>
@@ -214,11 +151,6 @@ export default function Dashboard() {
  </Link>
 
  <div className="flex items-center gap-3 shrink-0">
- <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/80 text-[11px] font-mono font-medium text-slate-600">
- <KeyRound className="h-3 w-3 text-[#0D9488]" />
- {client.portal_access_code || 'GS-DEMO-2026'}
- </span>
-
  <Link
  to={`/portal/${client.id}`}
  className="px-3 py-1.5 rounded-lg bg-[#F0FDFA] hover:bg-teal-100/70 text-[#0F766E] border border-teal-200/80 text-xs font-semibold transition-colors"
