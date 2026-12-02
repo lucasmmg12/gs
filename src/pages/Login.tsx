@@ -106,8 +106,22 @@ export default function Login() {
 
  return (
  <div className="min-h-screen w-full grid grid-cols-1 lg:grid-cols-12 bg-[#F8FAFC]">
- {/* Left Showcase Panel (Nordic Petrol & Emerald Architecture) */}
+ {/* Left Showcase Panel (Ambient Video + Institutional Navy/Teal Architecture) */}
  <div className="hidden lg:flex lg:col-span-6 xl:col-span-7 relative overflow-hidden bg-gradient-to-br from-[#0F2438] via-[#17324D] to-[#134E4A] text-white p-12 xl:p-16 flex-col justify-between">
+ {/* Ambient Background Video (place Flow MP4 at public/videos/login-hero-bg.mp4) */}
+ <video
+ className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55"
+ src="/videos/login-hero-bg.mp4"
+ autoPlay
+ loop
+ muted
+ playsInline
+ onError={(e) => {
+ e.currentTarget.style.display = 'none';
+ }}
+ />
+ {/* Readability Scrim over Video */}
+ <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#0F2438]/82 via-[#17324D]/70 to-[#134E4A]/78" />
  {/* Ambient Decorative Glows */}
  <div className="pointer-events-none absolute -top-24 -right-24 h-96 w-96 rounded-full bg-[#0D9488]/25 blur-3xl" />
  <div className="pointer-events-none absolute bottom-0 left-12 h-80 w-80 rounded-full bg-sky-400/10 blur-3xl" />
@@ -128,8 +142,8 @@ export default function Login() {
 
  <div className="relative z-10 max-w-xl space-y-8">
  <div className="space-y-4">
- <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-medium text-[#5EEAD4]">
- <Sparkles className="w-3.5 h-3.5" /> Arquitectura Dual Multi-Tenant v3.0
+ <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-xs font-medium text-[#5EEAD4]">
+ <Sparkles className="w-3.5 h-3.5" /> Programa de Profesionalización PyME · Metodología CVA 360°
  </span>
  <h1 className="font-display text-4xl xl:text-[42px] font-bold leading-[1.15] tracking-tight text-white">
  Profesionalización empresarial con precisión matemática e IA auditada.
@@ -145,23 +159,23 @@ export default function Login() {
  <CheckCircle2 className="w-4 h-4" /> Entregables Oficiales
  </div>
  <p className="text-xs text-slate-200 leading-relaxed">
- Exportación directa de Master Plan en Excel de 6 hojas con fórmulas vivas y documentos Word nativos.
+ Exportación directa de Master Plan en Excel de 6 hojas con fórmulas vivas, Diagnóstico 360°, OMV y Minutas oficiales.
  </p>
  </div>
  <div className="p-4 rounded-2xl bg-white/7 backdrop-blur-md border border-white/12 space-y-1.5">
  <div className="flex items-center gap-2 text-[#5EEAD4] text-xs font-semibold">
- <Database className="w-4 h-4" /> Persistencia en Vivo
+ <Database className="w-4 h-4" /> Seguimiento en Vivo
  </div>
  <p className="text-xs text-slate-200 leading-relaxed">
- Sincronización continua en PostgreSQL con aislamiento estricto por empresa y Semáforo de Calidad.
+ Resguardo continuo de sesiones y datos por empresa con privacidad dedicada y Semáforo de Calidad.
  </p>
  </div>
  </div>
  </div>
 
  <div className="relative z-10 flex items-center justify-between text-xs text-slate-400 border-t border-white/10 pt-6">
- <span>Grow Labs · Ingeniería de Software & IA</span>
- <span>Estética Nórdica Ejecutiva · Seguridad RLS</span>
+ <span>Estudio GS · Grow Labs</span>
+ <span>Diagnóstico 360° · OMV · Master Plan</span>
  </div>
  </div>
 
