@@ -82,6 +82,7 @@ export default function Login() {
             sessionStorage.setItem(`gs_portal_verified_${selectedOrgId}`, 'true');
             sessionStorage.setItem('gs_active_client_org', selectedOrgId);
             setLoading(false);
+            window.dispatchEvent(new CustomEvent('gs:login-splash'));
             navigate(`/portal/${selectedOrgId}`);
             return;
         }
@@ -97,6 +98,8 @@ export default function Login() {
                     ? 'Credenciales incorrectas. Verifique su correo y contraseña.'
                     : signInError.message
             );
+        } else {
+            window.dispatchEvent(new CustomEvent('gs:login-splash'));
         }
         setLoading(false);
     };

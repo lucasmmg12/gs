@@ -16,6 +16,7 @@ import KnowledgeBase from './pages/KnowledgeBase';
 import ClientPortalPage from './pages/ClientPortalPage';
 import SettingsPrompts from './pages/SettingsPrompts';
 import ConsultantUsers from './pages/ConsultantUsers';
+import GrowLabsSplash from './components/GrowLabsSplash';
 
 export interface UserRoleInfo {
  role: 'admin' | 'consultant' | 'client';
@@ -27,6 +28,23 @@ function App() {
  const [session, setSession] = useState<Session | null>(null);
  const [roleInfo, setRoleInfo] = useState<UserRoleInfo | null>(null);
  const [loading, setLoading] = useState(true);
+ const [showLoginSplash, setShowLoginSplash] = useState(false);
+
+ useEffect(() => {
+ let timer: number | undefined;
+ const onTriggerSplash = () => {
+ setShowLoginSplash(true);
+ if (timer) window.clearTimeout(timer);
+ timer = window.setTimeout(() => {
+ setShowLoginSplash(false);
+ }, 2000);
+ };
+ window.addEventListener('gs:login-splash', onTriggerSplash);
+ return () => {
+ window.removeEventListener('gs:login-splash', onTriggerSplash);
+ if (timer) window.clearTimeout(timer);
+ };
+ }, []);
 
  const resolveUserRole = async (activeSession: Session | null) => {
  if (!activeSession?.user) {
@@ -104,17 +122,15 @@ function App() {
  }, []);
 
  if (loading) {
- return (
- <div className="flex h-screen items-center justify-center bg-gray-50 text-gray-500 font-medium">
- Cargando Consultora GS...
- </div>
- );
+ return <GrowLabsSplash message="Cargando Estudio GS..." />;
  }
 
  const isClientUser = session && roleInfo?.role === 'client';
  const clientPortalRedirectPath = `/portal/${roleInfo?.organizationId || '532a0405-02c2-4e45-8f77-c24bf13ea9de'}`;
 
  return (
+ <>
+ {showLoginSplash && <GrowLabsSplash />}
  <BrowserRouter>
  <Routes>
  <Route
@@ -169,6 +185,7 @@ function App() {
  </Route>
  </Routes>
  </BrowserRouter>
+ </>
  );
 }
 
