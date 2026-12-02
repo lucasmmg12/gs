@@ -233,7 +233,7 @@ export default function ClientDetail() {
  leaderConsultant: 'Abel (Director de Metodología GS)',
  approvedBy: 'Abel (Director de Metodología GS)',
  approvedAt: '20 Ago 2026',
- notes: 'OMB Rev 0 validado por el cliente en sesión de Kickoff.'
+ notes: 'OMV Rev 0 validado por el cliente en sesión de Kickoff.'
  });
 
  const [masterPlanApproval, setMasterPlanApproval] = useState<ApprovalStatus>('draft_review');

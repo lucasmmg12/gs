@@ -327,7 +327,7 @@ La empresa factura más de $2.5M USD anuales con un margen neto superior al 18%,
  const updated = revisions.map((r, i) => i === selectedRevIndex ? { ...r, declarationText: synthesizedText } : r);
  persistRevisions(updated);
  setActiveSubTab('declaration');
- alert('¡Visiones de los socios sintetizadas con éxito en el OMB!');
+ alert('¡Visiones de los socios sintetizadas con éxito en el OMV!');
  };
 
  return (
@@ -515,7 +515,7 @@ La empresa factura más de $2.5M USD anuales con un margen neto superior al 18%,
  <div className="flex flex-wrap items-center justify-between border-b-2 border-zinc-100 pb-3 gap-3">
  <div>
  <h3 className="font-display text-base font-bold text-zinc-950 ">
- Declaración Escrita Oficial del OMB
+ Declaración Escrita Oficial del OMV
  </h3>
  <span className="text-[11px] text-zinc-500 font-medium">
  Redacción obligatoria en tiempo presente ("situación vivida, no deseo a futuro")
@@ -583,7 +583,7 @@ La empresa factura más de $2.5M USD anuales con un margen neto superior al 18%,
  Visiones de los Socios Fundadores
  </h3>
  <p className="text-xs text-zinc-500">
- Espacio para registrar las aspiraciones de cada socio individualmente y consolidarlas en un OMB consensuado.
+ Espacio para registrar las aspiraciones de cada socio individualmente y consolidarlas en un OMV consensuado.
  </p>
  </div>
  <button
