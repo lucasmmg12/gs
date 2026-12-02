@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useState, useEffect, useMemo } from 'react';
 import GrowyChat from './GrowyChat';
+import InteractiveSystemTour from './InteractiveSystemTour';
 import { askGrowyContextual } from './StepAssistantBanner';
 import { persistentRecorder, usePersistentRecorder } from '../lib/persistentRecorder';
 import type { UserRoleInfo } from '../App';
@@ -565,6 +566,7 @@ export default function Layout({ roleInfo }: { roleInfo?: UserRoleInfo | null })
  )}
 
  <GrowyChat activeClientId={activeClientId} />
+ <InteractiveSystemTour isAdmin={isAdminUser} sampleClientId={quickClients[0]?.id} />
  </div>
  );
 }

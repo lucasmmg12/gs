@@ -17,12 +17,15 @@ import {
  Download,
  Bot,
  FileSpreadsheet,
+ Compass,
+ PlayCircle,
 } from 'lucide-react';
 import {
  UPDATED_KNOWLEDGE_GUIDES,
  MANUAL_OFICIAL_COMPLETO_GS,
 } from '../data/gsManualAndKnowledge';
 import { askGrowyContextual } from '../components/StepAssistantBanner';
+import { INTERACTIVE_TOUR_STEPS, startInteractiveTour } from '../components/InteractiveSystemTour';
 
 export default function KnowledgeBase() {
  const [searchQuery, setSearchQuery] = useState('');
@@ -81,6 +84,15 @@ export default function KnowledgeBase() {
  <div className="flex flex-wrap items-center gap-2.5 shrink-0">
  <button
  type="button"
+ onClick={() => startInteractiveTour(0)}
+ className="px-4 py-2.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold flex items-center gap-2 cursor-pointer shadow-sm"
+ >
+ <PlayCircle className="w-4 h-4" />
+ Iniciar Tutorial Interactivo
+ </button>
+
+ <button
+ type="button"
  onClick={() =>
  askGrowyContextual(
  'Haceme un recorrido didáctico del Manual Operativo v3.0: cómo trabaja el Consultor GS y cómo se autogestiona el Cliente.'
@@ -109,6 +121,47 @@ export default function KnowledgeBase() {
  <Download className="w-4 h-4" />
  Manual (.MD)
  </button>
+ </div>
+ </div>
+
+ {/* Tutorial Interactivo en Vivo */}
+ <div className="bg-gradient-to-r from-[#0F2438] via-[#17324D] to-[#134E4A] text-white p-5 rounded-2xl shadow-sm space-y-3.5">
+ <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+ <div className="flex items-center gap-3">
+ <div className="p-2.5 rounded-xl bg-white/10 text-[#5EEAD4] shrink-0">
+ <Compass className="w-5 h-5" />
+ </div>
+ <div>
+ <h2 className="font-display text-sm font-bold text-white">
+ Tutorial Interactivo en Vivo — Aprendé navegando el sistema real
+ </h2>
+ <p className="text-xs text-slate-300 mt-0.5">
+ El sistema te lleva pantalla por pantalla explicándote qué hacer en cada módulo mientras podés probarlo en tiempo real.
+ </p>
+ </div>
+ </div>
+ <button
+ type="button"
+ onClick={() => startInteractiveTour(0)}
+ className="px-4 py-2 rounded-xl bg-[#0D9488] hover:bg-[#14B8A6] text-white text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer shadow-xs"
+ >
+ <PlayCircle className="w-4 h-4" />
+ Comenzar desde el Paso 1
+ </button>
+ </div>
+
+ <div className="flex flex-wrap gap-2">
+ {INTERACTIVE_TOUR_STEPS.map((step, idx) => (
+ <button
+ key={step.id}
+ type="button"
+ onClick={() => startInteractiveTour(idx)}
+ className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-[11px] font-semibold text-white flex items-center gap-1.5 transition-colors cursor-pointer"
+ >
+ <span className="text-[#5EEAD4] font-bold">{idx + 1}.</span>
+ <span>{step.title}</span>
+ </button>
+ ))}
  </div>
  </div>
 
