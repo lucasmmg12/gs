@@ -169,10 +169,7 @@ export default function Login() {
  </div>
  </div>
 
- <div className="relative z-10 flex items-center justify-between text-xs text-slate-400 border-t border-white/10 pt-6">
- <span>Estudio GS · Grow Labs</span>
- <span>Diagnóstico 360° · OMV · Master Plan</span>
- </div>
+ <div />
  </div>
 
  {/* Right Minimalist Figma Studio Login */}
