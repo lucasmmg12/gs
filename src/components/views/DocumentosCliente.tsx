@@ -311,15 +311,7 @@ export const DocumentosCliente: React.FC<DocumentosClienteProps> = ({ client, is
  {/* Header */}
  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
  <div>
- <div className="flex items-center gap-2">
- <span className="font-display text-[10px] font-bold text-[#0D9488] bg-[#F0FDFA] border border-teal-200/80 px-2.5 py-0.5 rounded-full">
- Cerebro RAG & Documentación
- </span>
- <span className="text-xs font-bold text-zinc-500 flex items-center gap-1">
- <Brain className="w-3.5 h-3.5 text-zinc-600" /> Aislamiento por Cliente ({client.name})
- </span>
- </div>
- <h2 className="text-2xl font-bold text-zinc-950 tracking-tight flex items-center gap-2 mt-1">
+ <h2 className="text-2xl font-bold text-zinc-950 tracking-tight flex items-center gap-2">
  <Folder className="w-6 h-6 text-[#0D9488]" />
  Gestor Documental y Base de Conocimiento
  </h2>
