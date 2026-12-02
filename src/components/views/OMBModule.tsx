@@ -355,15 +355,7 @@ La empresa factura más de $2.5M USD anuales con un margen neto superior al 18%,
  <div className="bg-white border-2 border-zinc-900 rounded-2xl p-5 shadow-sm space-y-4">
  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
  <div>
- <div className="flex items-center gap-2">
- <span className="font-display text-[10px] font-bold text-white bg-[#0D9488] px-2.5 py-0.5 rounded-full">
- Marco CVA • OMV Oficial GS
- </span>
- <span className="text-xs font-bold text-zinc-500">
- Objetivo Material Visualizado — Construir desde el Valor Aspirado (3 Años)
- </span>
- </div>
- <h2 className="font-display text-2xl font-bold text-zinc-950 mt-1">
+ <h2 className="font-display text-2xl font-bold text-zinc-950">
  {activeRev.title} • {activeRev.revisionCode}
  </h2>
  </div>
