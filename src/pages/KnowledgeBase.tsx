@@ -65,20 +65,9 @@ export default function KnowledgeBase() {
  {/* Header Principal */}
  <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-5">
  <div>
- <div className="flex items-center gap-2 mb-1">
- <span className="h-2.5 w-2.5 rounded-full bg-[#17324D]" />
- <span className="font-display text-xs font-bold text-[#17324D]">
- Manual Operativo Oficial v3.0 • Sincronizado con Growy IA
- </span>
- </div>
  <h1 className="text-2xl sm:text-3xl font-bold font-display tracking-tight text-slate-950 ">
  Centro de Manuales, Guías Paso a Paso y Protocolos GS
  </h1>
- <p className="text-xs text-slate-600 mt-1 max-w-2xl leading-relaxed">
- Documentación didáctica dividida por sectores: <strong>Ruta del Consultor (Etapas 0 a 4)</strong>,{' '}
- <strong>Autogestión del Cliente en su Portal</strong>, <strong>Estándar de los 4 Entregables (.XLSX / .DOCX)</strong> y{' '}
- <strong>Garantía de Base de Datos</strong>.
- </p>
  </div>
 
  <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -89,19 +78,6 @@ export default function KnowledgeBase() {
  >
  <PlayCircle className="w-4 h-4" />
  Iniciar Tutorial Interactivo
- </button>
-
- <button
- type="button"
- onClick={() =>
- askGrowyContextual(
- 'Haceme un recorrido didáctico del Manual Operativo v3.0: cómo trabaja el Consultor GS y cómo se autogestiona el Cliente.'
- )
- }
- className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-[#17324D] text-white text-xs font-bold flex items-center gap-2 cursor-pointer shadow-xs"
- >
- <Bot className="w-4 h-4 text-[#5EEAD4]" />
- Preguntar a Growy sobre el Manual
  </button>
 
  <a
