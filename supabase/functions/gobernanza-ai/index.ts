@@ -11,6 +11,8 @@ const MODEL_CASCADE = [
   Deno.env.get('OPENAI_MODEL'),
   'gpt-5.5',
   'gpt-5.4',
+  'gpt-5',
+  'gpt-5-mini',
   'gpt-4.1',
   'gpt-4o'
 ].filter(Boolean) as string[];
@@ -21,18 +23,209 @@ const AUDIO_MODEL_CASCADE = [
   'whisper-1'
 ].filter(Boolean) as string[];
 
+interface EngineConfigRow {
+  preferred_provider: 'openai' | 'anthropic';
+  openai_model: string;
+  anthropic_model: string;
+  anthropic_api_key?: string | null;
+}
+
+interface TokenAuditContext {
+  supabase: any;
+  engineConfig?: EngineConfigRow | null;
+  action: string;
+  actionLabel: string;
+  clientName?: string | null;
+  organizationId?: string | null;
+  detailSummary?: string | null;
+  metadata?: Record<string, any>;
+}
+
+// USD per 1M tokens (input / output)
+const MODEL_PRICING_PER_1M: Record<string, { in: number; out: number }> = {
+  'gpt-5.5': { in: 2.5, out: 10.0 },
+  'gpt-5.4': { in: 2.5, out: 10.0 },
+  'gpt-5': { in: 1.25, out: 10.0 },
+  'gpt-5-mini': { in: 0.25, out: 2.0 },
+  'gpt-4.1': { in: 2.0, out: 8.0 },
+  'gpt-4o': { in: 2.5, out: 10.0 },
+  'gpt-4o-mini': { in: 0.15, out: 0.6 },
+  'claude-sonnet-4-20250514': { in: 3.0, out: 15.0 },
+  'claude-3-7-sonnet-20250219': { in: 3.0, out: 15.0 },
+  'claude-3-7-sonnet-latest': { in: 3.0, out: 15.0 },
+  'claude-3-5-sonnet-latest': { in: 3.0, out: 15.0 },
+  'gpt-4o-transcribe': { in: 2.5, out: 10.0 },
+  'whisper-1': { in: 1.5, out: 0.0 },
+};
+
+function estimateCostUsd(model: string, promptTokens: number, completionTokens: number): number {
+  const rates = MODEL_PRICING_PER_1M[model] || { in: 2.5, out: 10.0 };
+  return Number((((promptTokens / 1_000_000) * rates.in) + ((completionTokens / 1_000_000) * rates.out)).toFixed(6));
+}
+
+async function logTokenUsage(
+  ctx: TokenAuditContext | undefined,
+  usage: {
+    provider: 'openai' | 'anthropic';
+    model: string;
+    promptTokens: number;
+    completionTokens: number;
+    totalTokens: number;
+    durationMs: number;
+  }
+): Promise<void> {
+  if (!ctx?.supabase) return;
+  try {
+    const cost = estimateCostUsd(usage.model, usage.promptTokens, usage.completionTokens);
+    await ctx.supabase.from('ai_token_usage_logs').insert({
+      organization_id: ctx.organizationId || null,
+      client_name: ctx.clientName || null,
+      provider: usage.provider,
+      model: usage.model,
+      action: ctx.action,
+      action_label: ctx.actionLabel,
+      detail_summary: ctx.detailSummary || null,
+      prompt_tokens: usage.promptTokens,
+      completion_tokens: usage.completionTokens,
+      total_tokens: usage.totalTokens,
+      estimated_cost_usd: cost,
+      duration_ms: usage.durationMs,
+      metadata: ctx.metadata || null,
+    });
+  } catch (err) {
+    console.warn('[gobernanza-ai] Could not log token usage:', err);
+  }
+}
+
+async function callAnthropicMessages(
+  apiKey: string,
+  model: string,
+  messages: { role: string; content: string }[],
+  expectJson: boolean
+): Promise<{ content: string; inputTokens: number; outputTokens: number; modelUsed: string }> {
+  const systemParts = messages.filter((m) => m.role === 'system').map((m) => m.content);
+  const userMsgs = messages
+    .filter((m) => m.role !== 'system')
+    .map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content }));
+
+  const systemText = expectJson
+    ? `${systemParts.join('\n\n')}\n\nIMPORTANTE: Devuelve EXCLUSIVAMENTE JSON válido sin bloques markdown ni texto adicional.`
+    : systemParts.join('\n\n');
+
+  const modelCandidates = Array.from(
+    new Set([model, 'claude-sonnet-4-20250514', 'claude-3-7-sonnet-20250219', 'claude-3-5-sonnet-20241022'].filter(Boolean))
+  );
+
+  let lastErr: any = null;
+  for (const m of modelCandidates) {
+    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: m,
+        max_tokens: 8192,
+        system: systemText,
+        messages: userMsgs.length > 0 ? userMsgs : [{ role: 'user', content: 'Responde en JSON.' }],
+      }),
+    });
+
+    if (resp.ok) {
+      const data = await resp.json();
+      let rawText = (data.content || [])
+        .filter((b: any) => b.type === 'text')
+        .map((b: any) => b.text)
+        .join('\n')
+        .trim();
+      if (expectJson) {
+        rawText = rawText.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim();
+      }
+      return {
+        content: rawText,
+        inputTokens: Number(data.usage?.input_tokens || 0),
+        outputTokens: Number(data.usage?.output_tokens || 0),
+        modelUsed: data.model || m,
+      };
+    } else {
+      const errTxt = await resp.text();
+      lastErr = new Error(`Anthropic HTTP ${resp.status}: ${errTxt.slice(0, 240)}`);
+      if (resp.status === 401 || resp.status === 403) break; // Invalid key, don't retry other models
+    }
+  }
+  throw lastErr || new Error('Anthropic API call failed');
+}
+
 async function createCompletionWithCascade(
   openai: OpenAI,
-  params: Omit< Parameters<typeof openai.chat.completions.create>[0], 'model' >
-): Promise<{ response: any; modelUsed: string }> {
+  params: Omit<Parameters<typeof openai.chat.completions.create>[0], 'model'>,
+  ctx?: TokenAuditContext
+): Promise<{ response: any; modelUsed: string; providerUsed: 'openai' | 'anthropic' }> {
+  const startedAt = Date.now();
+  const cfg = ctx?.engineConfig;
+  const anthropicKey = cfg?.anthropic_api_key?.trim() || Deno.env.get('ANTHROPIC_API_KEY') || '';
+
+  // 1. If Anthropic Claude is selected and API key is configured, call Claude first
+  if (cfg?.preferred_provider === 'anthropic' && anthropicKey) {
+    try {
+      const expectJson = (params as any).response_format?.type === 'json_object';
+      const claudeRes = await callAnthropicMessages(
+        anthropicKey,
+        cfg.anthropic_model || 'claude-sonnet-4-20250514',
+        (params.messages || []) as any,
+        expectJson
+      );
+      await logTokenUsage(ctx, {
+        provider: 'anthropic',
+        model: claudeRes.modelUsed,
+        promptTokens: claudeRes.inputTokens,
+        completionTokens: claudeRes.outputTokens,
+        totalTokens: claudeRes.inputTokens + claudeRes.outputTokens,
+        durationMs: Date.now() - startedAt,
+      });
+      return {
+        response: {
+          choices: [{ message: { content: claudeRes.content } }],
+          usage: {
+            prompt_tokens: claudeRes.inputTokens,
+            completion_tokens: claudeRes.outputTokens,
+            total_tokens: claudeRes.inputTokens + claudeRes.outputTokens,
+          },
+        },
+        modelUsed: claudeRes.modelUsed,
+        providerUsed: 'anthropic',
+      };
+    } catch (err: any) {
+      console.warn('[gobernanza-ai] Claude falló, fallback a cascada OpenAI:', err?.message);
+    }
+  }
+
+  // 2. OpenAI GPT-5 cascade (prioritizing user's selected OpenAI model)
+  const prioritizedCascade = Array.from(
+    new Set([cfg?.openai_model, ...MODEL_CASCADE].filter(Boolean))
+  ) as string[];
+
   let lastError: any = null;
-  for (const model of MODEL_CASCADE) {
+  for (const model of prioritizedCascade) {
     try {
       const response = await openai.chat.completions.create({
         ...params,
         model,
       } as any);
-      return { response, modelUsed: model };
+      const promptTokens = Number(response.usage?.prompt_tokens || 0);
+      const completionTokens = Number(response.usage?.completion_tokens || 0);
+      const totalTokens = Number(response.usage?.total_tokens || promptTokens + completionTokens);
+      await logTokenUsage(ctx, {
+        provider: 'openai',
+        model,
+        promptTokens,
+        completionTokens,
+        totalTokens,
+        durationMs: Date.now() - startedAt,
+      });
+      return { response, modelUsed: model, providerUsed: 'openai' };
     } catch (err: any) {
       lastError = err;
       console.warn(`[gobernanza-ai] Model ${model} unavailable, trying next in cascade:`, err?.message);
@@ -43,8 +236,10 @@ async function createCompletionWithCascade(
 
 async function createTranscriptionWithCascade(
   openai: OpenAI,
-  file: File
+  file: File,
+  ctx?: TokenAuditContext
 ): Promise<{ text: string; modelUsed: string }> {
+  const startedAt = Date.now();
   let lastError: any = null;
   for (const model of AUDIO_MODEL_CASCADE) {
     try {
@@ -54,7 +249,19 @@ async function createTranscriptionWithCascade(
         temperature: 0.1,
         language: 'es'
       });
-      return { text: response.text || '', modelUsed: model };
+      const text = response.text || '';
+      // Estimate token equivalents for audio transcription auditing (~4 chars/token output + file size audio input)
+      const estOutTokens = Math.max(50, Math.round(text.length / 4));
+      const estInTokens = Math.max(100, Math.round((file.size || 0) / 1200));
+      await logTokenUsage(ctx, {
+        provider: 'openai',
+        model,
+        promptTokens: estInTokens,
+        completionTokens: estOutTokens,
+        totalTokens: estInTokens + estOutTokens,
+        durationMs: Date.now() - startedAt,
+      });
+      return { text, modelUsed: model };
     } catch (err: any) {
       lastError = err;
       console.warn(`[gobernanza-ai] Audio model ${model} unavailable, trying fallback:`, err?.message);
@@ -78,9 +285,70 @@ serve(async (req) => {
     const openaiApiKey = Deno.env.get('OPENAI_API_KEY') || '';
     const openai = new OpenAI({ apiKey: openaiApiKey });
 
+    // Load active AI engine configuration (OpenAI GPT-5 vs Anthropic Claude + API Key)
+    let engineConfig: EngineConfigRow | null = null;
+    try {
+      const { data: cfgRow } = await supabase
+        .from('ai_engine_config')
+        .select('preferred_provider, openai_model, anthropic_model, anthropic_api_key')
+        .eq('id', 'default')
+        .maybeSingle();
+      if (cfgRow) engineConfig = cfgRow as EngineConfigRow;
+    } catch {
+      // fallback to defaults
+    }
+
+    // Action 0: Test Anthropic Claude API Key directly
+    if (action === 'test_anthropic_connection') {
+      const testKey = (payload?.api_key || engineConfig?.anthropic_api_key || Deno.env.get('ANTHROPIC_API_KEY') || '').trim();
+      const testModel = payload?.model || engineConfig?.anthropic_model || 'claude-sonnet-4-20250514';
+      if (!testKey) {
+        return new Response(
+          JSON.stringify({ success: false, error: 'No hay ninguna API Key de Anthropic configurada.' }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+        );
+      }
+      try {
+        const startedAt = Date.now();
+        const res = await callAnthropicMessages(
+          testKey,
+          testModel,
+          [{ role: 'user', content: 'Responde únicamente con: {"status":"ok"}' }],
+          true
+        );
+        await logTokenUsage(
+          {
+            supabase,
+            engineConfig,
+            action: 'test_anthropic_connection',
+            actionLabel: 'Prueba de conexión API Claude',
+            clientName: 'Configuración GS',
+            detailSummary: `Verificación de conectividad con modelo ${res.modelUsed}`,
+          },
+          {
+            provider: 'anthropic',
+            model: res.modelUsed,
+            promptTokens: res.inputTokens,
+            completionTokens: res.outputTokens,
+            totalTokens: res.inputTokens + res.outputTokens,
+            durationMs: Date.now() - startedAt,
+          }
+        );
+        return new Response(
+          JSON.stringify({ success: true, modelUsed: res.modelUsed, tokens: res.inputTokens + res.outputTokens }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
+        );
+      } catch (err: any) {
+        return new Response(
+          JSON.stringify({ success: false, error: err?.message || 'Error conectando con Anthropic API.' }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+        );
+      }
+    }
+
     // Action 1: Transcribe uploaded audio file with GPT-4o-Transcribe / Whisper cascade
     if (action === 'transcribe_audio_file') {
-      const { audio_path } = payload;
+      const { audio_path, client_name, organization_id } = payload;
       const { data: audioData, error: downloadError } = await supabase.storage
         .from('gobernanza_audios')
         .download(audio_path);
@@ -97,7 +365,16 @@ serve(async (req) => {
         webm: 'audio/webm'
       };
       const audioFile = new File([audioData], `audio.${pathExt}`, { type: mimeMap[pathExt] || 'audio/webm' });
-      const { text, modelUsed } = await createTranscriptionWithCascade(openai, audioFile);
+      const { text, modelUsed } = await createTranscriptionWithCascade(openai, audioFile, {
+        supabase,
+        engineConfig,
+        action: 'transcribe_audio_file',
+        actionLabel: 'Transcripción de Audio de Reunión',
+        clientName: client_name || null,
+        organizationId: organization_id || null,
+        detailSummary: `Archivo de audio (${Math.round((audioFile.size || 0) / 1024)} KB) transcrito a texto plano`,
+        metadata: { audio_path, size_bytes: audioFile.size },
+      });
 
       return new Response(
         JSON.stringify({ success: true, transcript: text, audioModelUsed: modelUsed }),
@@ -204,19 +481,32 @@ Devuelve estrictamente un objeto JSON con esta estructura:
   }
 }`;
 
-      const { response: chatResponse, modelUsed } = await createCompletionWithCascade(openai, {
-        messages: [
-          { role: 'system', content: systemPrompt },
-          {
-            role: 'user',
-            content: `CATÁLOGO DE 100 PREGUNTAS:\n${JSON.stringify(catalog)}\n\nTRANSCRIPCIÓN DEL AUDIO (${Math.round((duration_seconds || 60) / 60)} min):\n${transcript}`
-          }
-        ],
-        response_format: { type: 'json_object' }
-      });
+      const { response: chatResponse, modelUsed, providerUsed } = await createCompletionWithCascade(
+        openai,
+        {
+          messages: [
+            { role: 'system', content: systemPrompt },
+            {
+              role: 'user',
+              content: `CATÁLOGO DE 100 PREGUNTAS:\n${JSON.stringify(catalog)}\n\nTRANSCRIPCIÓN DEL AUDIO (${Math.round((duration_seconds || 60) / 60)} min):\n${transcript}`
+            }
+          ],
+          response_format: { type: 'json_object' }
+        },
+        {
+          supabase,
+          engineConfig,
+          action: 'analyze_transcript_100',
+          actionLabel: 'Extracción Diagnóstico 360° + Minuta',
+          clientName: client_name || null,
+          organizationId: payload?.organization_id || null,
+          detailSummary: `Análisis de transcripción (${Math.round((transcript?.length || 0) / 1000)}k caracteres) para "${meeting_title || 'Sesión'}"`,
+          metadata: { meeting_title, transcript_chars: transcript?.length || 0, duration_seconds },
+        }
+      );
 
       const parsed = JSON.parse(chatResponse.choices[0].message?.content || '{}');
-      return new Response(JSON.stringify({ ...parsed, aiModelUsed: modelUsed }), {
+      return new Response(JSON.stringify({ ...parsed, aiModelUsed: modelUsed, providerUsed }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         status: 200
       });
@@ -241,7 +531,14 @@ Devuelve estrictamente un objeto JSON con esta estructura:
       if (downloadError) throw new Error(`Error descargando audio: ${downloadError.message}`);
 
       const audioFile = new File([audioData], 'audio.webm', { type: 'audio/webm' });
-      const { text: transcripcionCompleta, modelUsed: audioModel } = await createTranscriptionWithCascade(openai, audioFile);
+      const { text: transcripcionCompleta, modelUsed: audioModel } = await createTranscriptionWithCascade(openai, audioFile, {
+        supabase,
+        engineConfig,
+        action: 'transcribe_and_analyze_audio',
+        actionLabel: 'Transcripción de Entrevista Grabada',
+        detailSummary: `Audio de entrevista ${entrevista_id} (${Math.round((audioFile.size || 0) / 1024)} KB)`,
+        metadata: { entrevista_id, audio_path },
+      });
 
       const prompt = `Eres el auditor senior de Consultora GS operando sobre la familia GPT-5.5+. Analiza la transcripción y extrae en JSON:
       PREGUNTAS: ${JSON.stringify(preguntas)}
@@ -255,10 +552,21 @@ Devuelve estrictamente un objeto JSON con esta estructura:
         "minutas": { "decisiones": [], "tareas_pendientes": [], "riesgos": [] }
       }`;
 
-      const { response: chatResponse, modelUsed: chatModel } = await createCompletionWithCascade(openai, {
-        messages: [{ role: 'system', content: prompt }],
-        response_format: { type: 'json_object' }
-      });
+      const { response: chatResponse, modelUsed: chatModel } = await createCompletionWithCascade(
+        openai,
+        {
+          messages: [{ role: 'system', content: prompt }],
+          response_format: { type: 'json_object' }
+        },
+        {
+          supabase,
+          engineConfig,
+          action: 'transcribe_and_analyze',
+          actionLabel: 'Análisis IA de Entrevista (Resumen + Minuta)',
+          detailSummary: `Procesamiento de ${preguntas.length} preguntas y generación de minuta para entrevista ${entrevista_id}`,
+          metadata: { entrevista_id, questions_count: preguntas.length },
+        }
+      );
 
       const iaResultRaw = chatResponse.choices[0].message?.content || '{}';
       let iaResult = { resumen: '', respuestas_cuestionario: [], mapa_conceptual_mermaid: '', minutas: {} };
@@ -381,20 +689,33 @@ Devolvé estrictamente JSON con las secciones ejecutivas y matrices estratégica
 }
 Incluí 4 a 8 cifrasClave, 6 hallazgosEstrategicos y 6 objetivosEstrategicos (OE 1..OE 6).`;
 
-      const { response: chatResponse, modelUsed } = await createCompletionWithCascade(openai, {
-        messages: [
-          { role: 'system', content: reportPrompt },
-          {
-            role: 'user',
-            content: `EVIDENCIAS REALES DEL DIAGNÓSTICO 360° (103 PREGUNTAS):\n${JSON.stringify(answered_summary || []).slice(0, 32000)}`
-          }
-        ],
-        response_format: { type: 'json_object' }
-      });
+      const { response: chatResponse, modelUsed, providerUsed } = await createCompletionWithCascade(
+        openai,
+        {
+          messages: [
+            { role: 'system', content: reportPrompt },
+            {
+              role: 'user',
+              content: `EVIDENCIAS REALES DEL DIAGNÓSTICO 360° (103 PREGUNTAS):\n${JSON.stringify(answered_summary || []).slice(0, 32000)}`
+            }
+          ],
+          response_format: { type: 'json_object' }
+        },
+        {
+          supabase,
+          engineConfig,
+          action: 'generate_executive_report',
+          actionLabel: `Informe Ejecutivo Diagnóstico 360° (${part === 'axes' ? '10 Ejes' : 'Núcleo'})`,
+          clientName: client_name || null,
+          organizationId: payload?.organization_id || null,
+          detailSummary: `Redacción ejecutiva del bloque "${part || 'core'}" con ${(answered_summary || []).length} evidencias del Diagnóstico 360°`,
+          metadata: { part: part || 'core', evidences_count: (answered_summary || []).length },
+        }
+      );
 
       const parsed = JSON.parse(chatResponse.choices[0].message?.content || '{}');
       return new Response(
-        JSON.stringify({ success: true, report: parsed, part: part || 'core', aiModelUsed: modelUsed }),
+        JSON.stringify({ success: true, report: parsed, part: part || 'core', aiModelUsed: modelUsed, providerUsed }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
       );
     }
@@ -438,20 +759,33 @@ Devuelve EXCLUSIVAMENTE JSON válido con esta estructura exacta:
   "continuidadCva": ["Paso 2 — Límites (positivos y negativos)", "Paso 3 — Puntos Críticos", "Paso 4 — Concentración de la mejor energía en las acciones críticas del Master Plan"]
 }`;
 
-      const { response: chatResponse, modelUsed } = await createCompletionWithCascade(openai, {
-        messages: [
-          { role: 'system', content: omvPrompt },
-          {
-            role: 'user',
-            content: `OMV BASE / SEMILLA:\n${omv_seed || '(No provisto)'}\n\nEVIDENCIAS DEL DIAGNÓSTICO 360°:\n${JSON.stringify(answered_summary || []).slice(0, 26000)}`
-          }
-        ],
-        response_format: { type: 'json_object' }
-      });
+      const { response: chatResponse, modelUsed, providerUsed } = await createCompletionWithCascade(
+        openai,
+        {
+          messages: [
+            { role: 'system', content: omvPrompt },
+            {
+              role: 'user',
+              content: `OMV BASE / SEMILLA:\n${omv_seed || '(No provisto)'}\n\nEVIDENCIAS DEL DIAGNÓSTICO 360°:\n${JSON.stringify(answered_summary || []).slice(0, 26000)}`
+            }
+          ],
+          response_format: { type: 'json_object' }
+        },
+        {
+          supabase,
+          engineConfig,
+          action: 'generate_omv_report',
+          actionLabel: 'Generación Informe Preliminar OMV (3 años)',
+          clientName: client_name || null,
+          organizationId: payload?.organization_id || null,
+          detailSummary: `Síntesis de Objetivo Material Visualizado a ${horizonLabel} con ${(answered_summary || []).length} evidencias`,
+          metadata: { project_code, horizon_date: horizonLabel, evidences_count: (answered_summary || []).length },
+        }
+      );
 
       const parsed = JSON.parse(chatResponse.choices[0].message?.content || '{}');
       return new Response(
-        JSON.stringify({ success: true, omv: parsed, aiModelUsed: modelUsed }),
+        JSON.stringify({ success: true, omv: parsed, aiModelUsed: modelUsed, providerUsed }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
       );
     }

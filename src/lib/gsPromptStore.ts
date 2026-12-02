@@ -24,8 +24,27 @@ export interface GSAISettings {
   preferredProvider: 'openai' | 'anthropic';
   openaiModel: string;
   anthropicModel: string;
+  anthropicApiKey?: string;
   anthropicApiKeyConfigured: boolean;
   defaultProjectPrefix: string;
+}
+
+export interface AITokenUsageLog {
+  id: string;
+  created_at: string;
+  organization_id: string | null;
+  client_name: string | null;
+  provider: 'openai' | 'anthropic' | string;
+  model: string;
+  action: string;
+  action_label: string;
+  detail_summary: string | null;
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  estimated_cost_usd: number;
+  duration_ms: number | null;
+  metadata: Record<string, any> | null;
 }
 
 const LOCAL_PROMPTS_KEY = 'gs_official_system_prompts_v2';
@@ -183,21 +202,108 @@ Prepara un BRIEF EJECUTIVO DE REUNIÓN claro, directo y accionable con:
 export function getStoredAISettings(): GSAISettings {
   try {
     const raw = localStorage.getItem(LOCAL_AI_SETTINGS_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        preferredProvider: parsed.preferredProvider === 'anthropic' ? 'anthropic' : 'openai',
+        openaiModel: parsed.openaiModel && parsed.openaiModel !== 'gpt-4o' ? parsed.openaiModel : 'gpt-5.5',
+        anthropicModel: parsed.anthropicModel || 'claude-sonnet-4-20250514',
+        anthropicApiKey: parsed.anthropicApiKey || '',
+        anthropicApiKeyConfigured: Boolean(parsed.anthropicApiKey?.trim() || parsed.anthropicApiKeyConfigured),
+        defaultProjectPrefix: parsed.defaultProjectPrefix || '26-030',
+      };
+    }
   } catch {
     // ignore
   }
   return {
     preferredProvider: 'openai',
-    openaiModel: 'gpt-4o',
-    anthropicModel: 'claude-3-7-sonnet-latest',
+    openaiModel: 'gpt-5.5',
+    anthropicModel: 'claude-sonnet-4-20250514',
+    anthropicApiKey: '',
     anthropicApiKeyConfigured: false,
     defaultProjectPrefix: '26-030',
   };
 }
 
 export function saveAISettings(settings: GSAISettings): void {
-  localStorage.setItem(LOCAL_AI_SETTINGS_KEY, JSON.stringify(settings));
+  const normalized: GSAISettings = {
+    ...settings,
+    anthropicApiKeyConfigured: Boolean(settings.anthropicApiKey?.trim() || settings.anthropicApiKeyConfigured),
+  };
+  localStorage.setItem(LOCAL_AI_SETTINGS_KEY, JSON.stringify(normalized));
+}
+
+export async function loadAISettingsFromDb(): Promise<GSAISettings> {
+  const local = getStoredAISettings();
+  try {
+    const { data, error } = await (supabase as any)
+      .from('ai_engine_config')
+      .select('preferred_provider, openai_model, anthropic_model, anthropic_api_key, default_project_prefix')
+      .eq('id', 'default')
+      .maybeSingle();
+
+    if (!error && data) {
+      const merged: GSAISettings = {
+        preferredProvider: data.preferred_provider === 'anthropic' ? 'anthropic' : 'openai',
+        openaiModel: data.openai_model || 'gpt-5.5',
+        anthropicModel: data.anthropic_model || 'claude-sonnet-4-20250514',
+        anthropicApiKey: data.anthropic_api_key || '',
+        anthropicApiKeyConfigured: Boolean(data.anthropic_api_key?.trim()),
+        defaultProjectPrefix: data.default_project_prefix || local.defaultProjectPrefix || '26-030',
+      };
+      saveAISettings(merged);
+      return merged;
+    }
+  } catch {
+    // fallback to local
+  }
+  return local;
+}
+
+export async function saveAISettingsToDb(settings: GSAISettings): Promise<{ persistedToDb: boolean; error?: string }> {
+  saveAISettings(settings);
+  try {
+    const { error } = await (supabase as any).from('ai_engine_config').upsert(
+      {
+        id: 'default',
+        preferred_provider: settings.preferredProvider,
+        openai_model: settings.openaiModel || 'gpt-5.5',
+        anthropic_model: settings.anthropicModel || 'claude-sonnet-4-20250514',
+        anthropic_api_key: settings.anthropicApiKey?.trim() || null,
+        default_project_prefix: settings.defaultProjectPrefix || '26-030',
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'id' }
+    );
+    if (error) return { persistedToDb: false, error: error.message };
+    return { persistedToDb: true };
+  } catch (err: any) {
+    return { persistedToDb: false, error: err?.message };
+  }
+}
+
+export async function loadTokenUsageLogs(limit = 200): Promise<AITokenUsageLog[]> {
+  try {
+    const { data, error } = await (supabase as any)
+      .from('ai_token_usage_logs')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(limit);
+
+    if (!error && Array.isArray(data)) {
+      return data.map((r: any) => ({
+        ...r,
+        prompt_tokens: Number(r.prompt_tokens || 0),
+        completion_tokens: Number(r.completion_tokens || 0),
+        total_tokens: Number(r.total_tokens || 0),
+        estimated_cost_usd: Number(r.estimated_cost_usd || 0),
+      }));
+    }
+  } catch {
+    // ignore
+  }
+  return [];
 }
 
 export async function loadAllGSPrompts(): Promise<Record<GSPromptKey, GSPromptConfig>> {

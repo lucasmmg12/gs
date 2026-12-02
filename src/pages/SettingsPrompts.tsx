@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
  Sparkles,
  Save,
@@ -10,17 +10,29 @@ import {
  ShieldCheck,
  Mic,
  Sliders,
+ KeyRound,
+ Eye,
+ EyeOff,
+ Activity,
+ Loader2,
+ ChevronRight,
+ AlertCircle,
 } from 'lucide-react';
 import {
  DEFAULT_GS_PROMPTS,
  getStoredAISettings,
+ loadAISettingsFromDb,
  loadAllGSPrompts,
- saveAISettings,
+ loadTokenUsageLogs,
+ saveAISettingsToDb,
  saveGSPrompt,
+ type AITokenUsageLog,
  type GSAISettings,
  type GSPromptConfig,
  type GSPromptKey,
 } from '../lib/gsPromptStore';
+import { supabase } from '../lib/supabase';
+import TokenUsageAuditModal from '../components/TokenUsageAuditModal';
 
 const PROMPT_ORDER: GSPromptKey[] = [
  'relevamiento_propuesta',
@@ -36,34 +48,65 @@ export const SettingsPrompts: React.FC = () => {
  const [selectedKey, setSelectedKey] = useState<GSPromptKey>('minute_generator');
  const [aiSettings, setAiSettings] = useState<GSAISettings>(() => getStoredAISettings());
  const [saving, setSaving] = useState(false);
+ const [savingEngine, setSavingEngine] = useState(false);
+ const [showClaudeKey, setShowClaudeKey] = useState(false);
+ const [testingClaude, setTestingClaude] = useState(false);
+ const [claudeTestResult, setClaudeTestResult] = useState<{ ok: boolean; text: string } | null>(null);
+ const [tokenLogs, setTokenLogs] = useState<AITokenUsageLog[]>([]);
+ const [loadingTokens, setLoadingTokens] = useState(false);
+ const [tokenModalOpen, setTokenModalOpen] = useState(false);
  const [toast, setToast] = useState<string | null>(null);
+
+ const refreshTokenLogs = async () => {
+ setLoadingTokens(true);
+ const rows = await loadTokenUsageLogs(200);
+ setTokenLogs(rows);
+ setLoadingTokens(false);
+ };
 
  useEffect(() => {
  loadAllGSPrompts().then((loaded) => setPrompts(loaded));
+ loadAISettingsFromDb().then((cfg) => setAiSettings(cfg));
+ refreshTokenLogs();
  }, []);
+
+ const tokenTotals = useMemo(() => {
+ return tokenLogs.reduce(
+ (acc, row) => {
+ acc.total += row.total_tokens;
+ acc.prompt += row.prompt_tokens;
+ acc.completion += row.completion_tokens;
+ acc.cost += row.estimated_cost_usd;
+ return acc;
+ },
+ { total: 0, prompt: 0, completion: 0, cost: 0 }
+ );
+ }, [tokenLogs]);
 
  const currentPrompt = prompts[selectedKey] || DEFAULT_GS_PROMPTS[selectedKey];
 
  const showFeedback = (msg: string) => {
  setToast(msg);
- setTimeout(() => setToast(null), 3500);
+ setTimeout(() => setToast(null), 4000);
  };
 
  const handleSaveCurrentPrompt = async () => {
  setSaving(true);
- const res = await saveGSPrompt({
+ const [res] = await Promise.all([
+ saveGSPrompt({
  ...currentPrompt,
  ai_provider: aiSettings.preferredProvider,
  model_name:
  aiSettings.preferredProvider === 'openai' ? aiSettings.openaiModel : aiSettings.anthropicModel,
  updated_by: 'Consultor Senior GS',
- });
- saveAISettings(aiSettings);
+ }),
+ saveAISettingsToDb(aiSettings),
+ ]);
  setSaving(false);
  showFeedback(
  res.persistedToDb
- ? `Prompt "${currentPrompt.title}" guardado en Supabase y activo en toda la plataforma.`
- : `Prompt "${currentPrompt.title}" guardado localmente y activo para las próximas sesiones.`
+ ? `Prompt "${currentPrompt.title}" y motor IA guardados en Supabase.`
+ : `Prompt "${currentPrompt.title}" guardado localmente.`
  );
  };
 
@@ -75,9 +118,52 @@ export const SettingsPrompts: React.FC = () => {
  showFeedback(`Restaurado el prompt oficial GS PyME 2.0 para "${factory.title}".`);
  };
 
- const handleSaveAISettingsOnly = () => {
- saveAISettings(aiSettings);
- showFeedback('Configuración de motor IA y prefijo documental guardada.');
+ const handleSaveAISettingsOnly = async () => {
+ setSavingEngine(true);
+ const res = await saveAISettingsToDb(aiSettings);
+ setSavingEngine(false);
+ showFeedback(
+ res.persistedToDb
+ ? 'Motor IA, modelo activo y API Key guardados en Supabase.'
+ : 'Configuración de motor IA guardada localmente.'
+ );
+ };
+
+ const handleTestClaude = async () => {
+ if (!aiSettings.anthropicApiKey?.trim()) {
+ setClaudeTestResult({ ok: false, text: 'Ingresá primero tu API Key de Anthropic (sk-ant-...).' });
+ return;
+ }
+ setTestingClaude(true);
+ setClaudeTestResult(null);
+ try {
+ await saveAISettingsToDb(aiSettings);
+ const { data, error } = await supabase.functions.invoke('gobernanza-ai', {
+ body: {
+ action: 'test_anthropic_connection',
+ payload: {
+ api_key: aiSettings.anthropicApiKey.trim(),
+ model: aiSettings.anthropicModel,
+ },
+ },
+ });
+ if (error || !data?.success) {
+ setClaudeTestResult({
+ ok: false,
+ text: data?.error || error?.message || 'No se pudo conectar con Anthropic API.',
+ });
+ } else {
+ setClaudeTestResult({
+ ok: true,
+ text: `Conexión exitosa con ${data.modelUsed} (${data.tokens} tokens de prueba).`,
+ });
+ refreshTokenLogs();
+ }
+ } catch (err: any) {
+ setClaudeTestResult({ ok: false, text: err?.message || 'Error probando conexión con Claude.' });
+ } finally {
+ setTestingClaude(false);
+ }
  };
 
  return (
@@ -110,6 +196,61 @@ export const SettingsPrompts: React.FC = () => {
  )}
  </div>
 
+ {/* Clickable Token Counter Banner */}
+ <button
+ type="button"
+ onClick={() => {
+ setTokenModalOpen(true);
+ refreshTokenLogs();
+ }}
+ className="w-full text-left bg-white hover:bg-slate-50/80 rounded-2xl border border-slate-200 hover:border-[#0D9488]/60 p-4 shadow-xs transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 cursor-pointer group"
+ >
+ <div className="flex items-center gap-3.5">
+ <div className="p-2.5 rounded-xl bg-[#17324D] text-[#5EEAD4] shrink-0">
+ <Activity className="w-5 h-5" />
+ </div>
+ <div>
+ <div className="flex items-center gap-2">
+ <span className="font-display text-sm font-bold text-slate-900">
+ Contabilizador de Tokens IA
+ </span>
+ <span className="px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-[10px] font-bold">
+ En vivo · {tokenLogs.length} ejecuciones
+ </span>
+ </div>
+ <p className="text-xs text-slate-500 mt-0.5">
+ Tocá aquí para auditar el detalle completo de cada gasto de tokens (cliente, operación, entrada/salida y costo USD).
+ </p>
+ </div>
+ </div>
+
+ <div className="flex flex-wrap items-center gap-4 md:gap-6">
+ <div>
+ <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Tokens Totales</div>
+ <div className="font-display text-lg font-bold text-slate-900">
+ {new Intl.NumberFormat('es-AR').format(tokenTotals.total)}
+ </div>
+ </div>
+ <div className="h-8 w-px bg-slate-200 hidden sm:block" />
+ <div>
+ <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Entrada / Salida</div>
+ <div className="text-xs font-mono font-semibold text-slate-700">
+ {new Intl.NumberFormat('es-AR').format(tokenTotals.prompt)} / {new Intl.NumberFormat('es-AR').format(tokenTotals.completion)}
+ </div>
+ </div>
+ <div className="h-8 w-px bg-slate-200 hidden sm:block" />
+ <div>
+ <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Costo Estimado</div>
+ <div className="font-display text-lg font-bold text-emerald-700">
+ USD {tokenTotals.cost < 0.01 ? tokenTotals.cost.toFixed(5) : tokenTotals.cost.toFixed(4)}
+ </div>
+ </div>
+ <div className="flex items-center gap-1 text-xs font-bold text-[#0D9488] group-hover:translate-x-0.5 transition-transform">
+ Ver detalle <ChevronRight className="w-4 h-4" />
+ </div>
+ </div>
+ </button>
+
  {/* Top Row: AI Provider & Official Document Compliance Summary */}
  <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
  {/* AI Provider Selector */}
@@ -121,9 +262,11 @@ export const SettingsPrompts: React.FC = () => {
  </h2>
  <button
  type="button"
+ disabled={savingEngine}
  onClick={handleSaveAISettingsOnly}
- className="px-3.5 py-1.5 bg-slate-900 hover:bg-[#17324D] text-white rounded-lg text-[11px] font-bold "
+ className="px-3.5 py-1.5 bg-slate-900 hover:bg-[#17324D] text-white rounded-lg text-[11px] font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
  >
+ {savingEngine && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
  Guardar Motor
  </button>
  </div>
@@ -132,7 +275,7 @@ export const SettingsPrompts: React.FC = () => {
  <button
  type="button"
  onClick={() => setAiSettings((s) => ({ ...s, preferredProvider: 'openai' }))}
- className={`p-4 rounded-xl border-2 text-left transition-all ${
+ className={`p-4 rounded-xl border-2 text-left transition-all cursor-pointer ${
  aiSettings.preferredProvider === 'openai'
  ? 'border-[#17324D] bg-[#EDF3F8]/40'
  : 'border-slate-200 hover:border-slate-300 bg-white'
@@ -140,21 +283,21 @@ export const SettingsPrompts: React.FC = () => {
  >
  <div className="flex items-center justify-between">
  <span className="font-display text-xs font-bold text-slate-900 ">
- OpenAI (GPT-4o + Whisper)
+ OpenAI (Familia GPT-5 + Whisper)
  </span>
  <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
  Recomendado · Incluido
  </span>
  </div>
  <p className="text-[11px] text-slate-600 mt-1.5 leading-relaxed">
- Óptimo para transcripciones largas (60–90 min) y extracción estructurada JSON. Consumo estimado para 10–20 clientes activos: <strong>&lt; USD 5/mes</strong> sin bloqueos de cupo.
+ Máxima precisión con <strong>GPT-5.5</strong> para Diagnóstico 360°, Informes Ejecutivos, OMV y transcripciones largas sin bloqueos de cupo.
  </p>
  </button>
 
  <button
  type="button"
  onClick={() => setAiSettings((s) => ({ ...s, preferredProvider: 'anthropic' }))}
- className={`p-4 rounded-xl border-2 text-left transition-all ${
+ className={`p-4 rounded-xl border-2 text-left transition-all cursor-pointer ${
  aiSettings.preferredProvider === 'anthropic'
  ? 'border-[#17324D] bg-[#EDF3F8]/40'
  : 'border-slate-200 hover:border-slate-300 bg-white'
@@ -162,39 +305,49 @@ export const SettingsPrompts: React.FC = () => {
  >
  <div className="flex items-center justify-between">
  <span className="font-display text-xs font-bold text-slate-900 ">
- Anthropic Claude (Sonnet)
+ Anthropic Claude (Sonnet 4)
  </span>
- <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
- Requiere Cupo Propio
+ <span
+ className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+ aiSettings.anthropicApiKey?.trim()
+ ? 'bg-emerald-100 text-emerald-800'
+ : 'bg-amber-100 text-amber-800'
+ }`}
+ >
+ {aiSettings.anthropicApiKey?.trim() ? 'API Key Lista' : 'Requiere API Key'}
  </span>
  </div>
  <p className="text-[11px] text-slate-600 mt-1.5 leading-relaxed">
- Excelente redacción narrativa para Minutas y Master Plan, pero requiere que Estudio GS gestione su propia recarga de tokens API en Anthropic Console.
+ Redacción narrativa premium para Minutas, OMV e Informes. Ingresá tu API Key de Anthropic abajo para operar directo con Claude.
  </p>
  </button>
  </div>
 
  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 text-xs">
  <div>
- <label className="block font-semibold text-slate-700 mb-1">Modelo OpenAI Activo</label>
+ <label className="block font-semibold text-slate-700 mb-1">Modelo OpenAI Activo (Familia GPT-5)</label>
  <select
  value={aiSettings.openaiModel}
  onChange={(e) => setAiSettings((s) => ({ ...s, openaiModel: e.target.value }))}
  className="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white font-medium text-slate-800"
  >
- <option value="gpt-4o">gpt-4o (Estándar Producción)</option>
+ <option value="gpt-5.5">gpt-5.5 (Flagship — Mejor Familia GPT-5)</option>
+ <option value="gpt-5.4">gpt-5.4 (Alto Rendimiento)</option>
+ <option value="gpt-5">gpt-5 (Estándar Familia 5)</option>
+ <option value="gpt-5-mini">gpt-5-mini (Económico / Rápido)</option>
  <option value="gpt-4.1">gpt-4.1 (Contexto Extendido)</option>
- <option value="gpt-4o-mini">gpt-4o-mini (Ultra Rápido)</option>
+ <option value="gpt-4o">gpt-4o (Clásico)</option>
  </select>
  </div>
  <div>
- <label className="block font-semibold text-slate-700 mb-1">Modelo Claude (si aplica)</label>
+ <label className="block font-semibold text-slate-700 mb-1">Modelo Claude (Anthropic)</label>
  <select
  value={aiSettings.anthropicModel}
  onChange={(e) => setAiSettings((s) => ({ ...s, anthropicModel: e.target.value }))}
  className="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white font-medium text-slate-800"
  >
- <option value="claude-3-7-sonnet-latest">Claude 3.7 Sonnet</option>
+ <option value="claude-sonnet-4-20250514">Claude Sonnet 4 (Recomendado)</option>
+ <option value="claude-3-7-sonnet-20250219">Claude 3.7 Sonnet</option>
  <option value="claude-3-5-sonnet-latest">Claude 3.5 Sonnet</option>
  </select>
  </div>
@@ -208,6 +361,65 @@ export const SettingsPrompts: React.FC = () => {
  className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono font-semibold text-slate-900"
  />
  </div>
+ </div>
+
+ {/* Anthropic Claude API Key Input & Live Tester */}
+ <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+ <div className="flex flex-wrap items-center justify-between gap-2">
+ <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+ <KeyRound className="w-3.5 h-3.5 text-[#17324D]" />
+ API Key de Anthropic (Claude)
+ </label>
+ <span className="text-[11px] text-slate-500">
+ Se guarda en Supabase para que el backend llame a Claude automáticamente cuando lo selecciones.
+ </span>
+ </div>
+ <div className="flex flex-col sm:flex-row gap-2">
+ <div className="relative flex-1">
+ <input
+ type={showClaudeKey ? 'text' : 'password'}
+ value={aiSettings.anthropicApiKey || ''}
+ onChange={(e) =>
+ setAiSettings((s) => ({
+ ...s,
+ anthropicApiKey: e.target.value,
+ anthropicApiKeyConfigured: Boolean(e.target.value.trim()),
+ }))
+ }
+ placeholder="sk-ant-api03-..."
+ className="w-full rounded-lg border border-slate-300 bg-white pl-3 pr-9 py-2 text-xs font-mono text-slate-900"
+ />
+ <button
+ type="button"
+ onClick={() => setShowClaudeKey((v) => !v)}
+ className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+ title={showClaudeKey ? 'Ocultar API Key' : 'Mostrar API Key'}
+ >
+ {showClaudeKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+ </button>
+ </div>
+ <button
+ type="button"
+ disabled={testingClaude}
+ onClick={handleTestClaude}
+ className="px-3.5 py-2 rounded-lg border border-[#17324D]/30 bg-white hover:bg-[#EDF3F8] text-[#17324D] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+ >
+ {testingClaude ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-[#0D9488]" />}
+ Probar conexión Claude
+ </button>
+ </div>
+ {claudeTestResult && (
+ <div
+ className={`text-[11px] font-semibold px-3 py-1.5 rounded-lg flex items-center gap-1.5 ${
+ claudeTestResult.ok
+ ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+ : 'bg-rose-50 text-rose-800 border border-rose-200'
+ }`}
+ >
+ {claudeTestResult.ok ? <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> : <AlertCircle className="w-3.5 h-3.5 shrink-0" />}
+ <span>{claudeTestResult.text}</span>
+ </div>
+ )}
  </div>
  </div>
 
@@ -340,6 +552,14 @@ export const SettingsPrompts: React.FC = () => {
  </div>
  </div>
  </div>
+
+ <TokenUsageAuditModal
+ open={tokenModalOpen}
+ onClose={() => setTokenModalOpen(false)}
+ logs={tokenLogs}
+ loading={loadingTokens}
+ onRefresh={refreshTokenLogs}
+ />
  </div>
  );
 };
