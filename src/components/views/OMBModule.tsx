@@ -239,7 +239,7 @@ La empresa factura más de $2.5M USD anuales con un margen neto superior al 18%,
  }
  };
 
- // Create new revision
+ // Create new revision (starts blank so the consultant can draft the updated OMV cleanly)
  const handleCreateRevision = () => {
  const nextLetter = String.fromCharCode(65 + revisions.length);
  const newCode = `Rev ${nextLetter} (Ajuste ${new Date().toLocaleDateString('es-AR', { month: 'short', year: 'numeric' })})`;
@@ -250,7 +250,7 @@ La empresa factura más de $2.5M USD anuales con un margen neto superior al 18%,
  date: new Date().toLocaleDateString('es-AR'),
  status: 'borrador',
  isBaselineRev0: false,
- declarationText: activeRev.declarationText,
+ declarationText: '',
  partnerInputs: [...(activeRev.partnerInputs || [])],
  audioPodcastUrl: activeRev.audioPodcastUrl
  };
@@ -258,6 +258,8 @@ La empresa factura más de $2.5M USD anuales con un margen neto superior al 18%,
  const next = [...revisions, newRev];
  persistRevisions(next, next.length - 1);
  setSelectedRevIndex(next.length - 1);
+ setCurrentText('');
+ setIsEditingText(true);
  };
 
  // Mark as Consensual Revision 0 (Línea Base Oficial)
@@ -586,13 +588,27 @@ La empresa factura más de $2.5M USD anuales con un margen neto superior al 18%,
  rows={10}
  value={currentText}
  onChange={e => setCurrentText(e.target.value)}
- className="w-full text-xs font-sans rounded-xl border-2 border-zinc-300 focus:border-[#0D9488] focus:ring-[#0D9488] p-4 leading-relaxed bg-white"
+ placeholder={`Redacte aquí la nueva versión del OMV de ${client.name} en tiempo presente (como si el horizonte a 3 años ya estuviera cumplido)...`}
+ className="w-full text-sm font-sans rounded-xl border border-slate-300 focus:border-[#0D9488] focus:ring-2 focus:ring-[#0D9488]/15 focus:outline-none p-4 leading-relaxed bg-white"
  />
- ) : (
+ ) : currentText.trim() ? (
  <div className="bg-zinc-50 p-6 rounded-xl border border-zinc-200 text-xs text-zinc-800 leading-relaxed space-y-3 font-serif">
  {currentText.split('\n\n').map((paragraph, idx) => (
  <p key={idx}>{paragraph}</p>
  ))}
+ </div>
+ ) : (
+ <div className="bg-slate-50/70 p-8 rounded-xl border border-dashed border-slate-300 text-center space-y-3">
+ <p className="text-xs text-slate-500">
+ Esta revisión del OMV comienza en blanco para redactar la nueva versión.
+ </p>
+ <button
+ type="button"
+ onClick={() => setIsEditingText(true)}
+ className="px-4 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+ >
+ <Edit3 className="w-3.5 h-3.5" /> Redactar OMV en esta revisión
+ </button>
  </div>
  )}
 
