@@ -336,9 +336,15 @@ export default function Layout({ roleInfo }: { roleInfo?: UserRoleInfo | null })
 
  {/* Main Content Shell */}
  <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
- {/* Translucent Figma Glass Topbar */}
- <header className="sticky top-0 z-30 h-16 shrink-0 figma-glass border-b border-slate-200/75 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
- <div className="flex items-center gap-3 min-w-0">
+ {/* Translucent Figma Glass Topbar with Ambient Background Animation */}
+ <header className="sticky top-0 z-30 h-16 shrink-0 relative overflow-hidden bg-white/90 backdrop-blur-md border-b border-slate-200/75 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+ {/* Animated Ambient Background Layer */}
+ <div className="pointer-events-none absolute inset-0 gs-topbar-aurora opacity-95" />
+ <div className="pointer-events-none absolute -top-10 left-1/4 h-24 w-72 rounded-full bg-[#0D9488]/10 blur-2xl animate-pulse" />
+ <div className="pointer-events-none absolute -bottom-10 right-1/4 h-24 w-80 rounded-full bg-[#17324D]/8 blur-2xl animate-pulse" />
+ <div className="pointer-events-none absolute bottom-0 left-0 h-[2px] w-1/3 bg-gradient-to-r from-transparent via-[#0D9488]/60 to-transparent gs-topbar-beam" />
+
+ <div className="relative z-10 flex items-center gap-3 min-w-0">
  <button
  type="button"
  onClick={() => setSidebarOpen(true)}
@@ -367,7 +373,7 @@ export default function Layout({ roleInfo }: { roleInfo?: UserRoleInfo | null })
  </div>
 
  {/* Right Topbar Controls: Spotlight Search + Cloud Status + Growy Trigger */}
- <div className="flex items-center gap-2.5 shrink-0">
+ <div className="relative z-10 flex items-center gap-2.5 shrink-0">
  <button
  type="button"
  onClick={() => setSpotlightOpen(true)}

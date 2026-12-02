@@ -131,3 +131,42 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Subtle Ambient Executive Topbar Background Animation */
+@keyframes gsTopbarAurora {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes gsTopbarBeam {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+.gs-topbar-aurora {
+  background: linear-gradient(
+    110deg,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(237, 243, 248, 0.85) 22%,
+    rgba(204, 251, 241, 0.45) 48%,
+    rgba(224, 242, 254, 0.55) 72%,
+    rgba(255, 255, 255, 0.94) 100%
+  );
+  background-size: 260% 260%;
+  animation: gsTopbarAurora 14s ease-in-out infinite;
+}
+
+.gs-topbar-beam {
+  animation: gsTopbarBeam 9s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
