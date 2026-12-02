@@ -9,8 +9,8 @@ import {
  Lock,
  Users,
  ArrowRight,
- CheckCircle2,
- Database,
+ Compass,
+ TrendingUp,
 } from 'lucide-react';
 
 interface OrgOption {
@@ -152,18 +152,18 @@ export default function Login() {
  <div className="grid grid-cols-2 gap-4">
  <div className="p-4 rounded-2xl bg-white/7 backdrop-blur-md border border-white/12 space-y-1.5">
  <div className="flex items-center gap-2 text-[#5EEAD4] text-xs font-semibold">
- <CheckCircle2 className="w-4 h-4" /> Entregables Oficiales
+ <Compass className="w-4 h-4" /> Claridad para Decidir
  </div>
  <p className="text-xs text-slate-200 leading-relaxed">
- Exportación directa de Master Plan en Excel de 6 hojas con fórmulas vivas, Diagnóstico 360°, OMV y Minutas oficiales.
+ Transformá la intuición del día a día en indicadores reales, prioridades claras y una hoja de ruta concreta a 3 años.
  </p>
  </div>
  <div className="p-4 rounded-2xl bg-white/7 backdrop-blur-md border border-white/12 space-y-1.5">
  <div className="flex items-center gap-2 text-[#5EEAD4] text-xs font-semibold">
- <Database className="w-4 h-4" /> Seguimiento en Vivo
+ <TrendingUp className="w-4 h-4" /> Orden y Crecimiento Sostenible
  </div>
  <p className="text-xs text-slate-200 leading-relaxed">
- Resguardo continuo de sesiones y datos por empresa con privacidad dedicada y Semáforo de Calidad.
+ Dejá de apagar incendios operativos: profesionalizá tu equipo, protegé la rentabilidad y recuperá tiempo estratégico para dirigir.
  </p>
  </div>
  </div>
