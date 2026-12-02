@@ -9,7 +9,6 @@ import {
  Lock,
  Users,
  ArrowRight,
- Sparkles,
  CheckCircle2,
  Database,
 } from 'lucide-react';
@@ -142,9 +141,6 @@ export default function Login() {
 
  <div className="relative z-10 max-w-xl space-y-8">
  <div className="space-y-4">
- <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-xs font-medium text-[#5EEAD4]">
- <Sparkles className="w-3.5 h-3.5" /> Programa de Profesionalización PyME · Metodología CVA 360°
- </span>
  <h1 className="font-display text-4xl xl:text-[42px] font-bold leading-[1.15] tracking-tight text-white">
  Profesionalización empresarial con precisión matemática e IA auditada.
  </h1>
