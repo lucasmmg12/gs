@@ -350,10 +350,98 @@ export async function loadAllGSPrompts(): Promise<Record<GSPromptKey, GSPromptCo
   return merged;
 }
 
-export async function saveGSPrompt(config: GSPromptConfig): Promise<{ persistedToDb: boolean }> {
+export interface PromptVersionRecord {
+  id: string;
+  prompt_key: GSPromptKey;
+  version_number: number;
+  prompt_text: string;
+  previous_prompt_text: string | null;
+  change_type: 'edit' | 'restore_version' | 'restore_factory' | string;
+  change_note: string | null;
+  changed_by_user_id: string | null;
+  changed_by_name: string;
+  changed_by_email: string | null;
+  created_at: string;
+}
+
+async function resolveCurrentEditorIdentity(fallbackName?: string): Promise<{
+  userId: string | null;
+  name: string;
+  email: string | null;
+}> {
+  try {
+    const { data } = await supabase.auth.getUser();
+    const user = data?.user;
+    if (user) {
+      let profileName = '';
+      try {
+        const { data: prof } = await (supabase as any)
+          .from('profiles')
+          .select('full_name, first_name, last_name')
+          .eq('id', user.id)
+          .maybeSingle();
+        profileName =
+          prof?.full_name ||
+          [prof?.first_name, prof?.last_name].filter(Boolean).join(' ') ||
+          '';
+      } catch {
+        // ignore
+      }
+      const resolvedName =
+        profileName ||
+        user.user_metadata?.full_name ||
+        user.email ||
+        fallbackName ||
+        'Consultor GS';
+      return {
+        userId: user.id,
+        name: resolvedName,
+        email: user.email || null,
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return {
+    userId: null,
+    name: fallbackName || 'Consultor GS',
+    email: null,
+  };
+}
+
+export async function loadPromptVersions(promptKey: GSPromptKey): Promise<PromptVersionRecord[]> {
+  try {
+    const { data, error } = await (supabase as any)
+      .from('system_prompt_versions')
+      .select('*')
+      .eq('prompt_key', promptKey)
+      .order('version_number', { ascending: false })
+      .order('created_at', { ascending: false })
+      .limit(50);
+
+    if (!error && Array.isArray(data)) {
+      return data as PromptVersionRecord[];
+    }
+  } catch {
+    // ignore
+  }
+  return [];
+}
+
+export async function saveGSPrompt(
+  config: GSPromptConfig,
+  options?: {
+    changeType?: 'edit' | 'restore_version' | 'restore_factory';
+    changeNote?: string;
+  }
+): Promise<{ persistedToDb: boolean; versionNumber?: number; editorName?: string }> {
   const current = await loadAllGSPrompts();
+  const previousPromptText = current[config.prompt_key]?.prompt_text || null;
+  const editor = await resolveCurrentEditorIdentity(config.updated_by);
+
   const updatedConfig: GSPromptConfig = {
     ...config,
+    updated_by: editor.email ? `${editor.name} (${editor.email})` : editor.name,
     updated_at: new Date().toISOString(),
   };
   current[config.prompt_key] = updatedConfig;
@@ -370,9 +458,39 @@ export async function saveGSPrompt(config: GSPromptConfig): Promise<{ persistedT
       },
       { onConflict: 'prompt_key' }
     );
-    return { persistedToDb: !error };
+
+    // Append immutable version record in system_prompt_versions
+    let nextVersion = 1;
+    try {
+      const { data: latest } = await (supabase as any)
+        .from('system_prompt_versions')
+        .select('version_number')
+        .eq('prompt_key', updatedConfig.prompt_key)
+        .order('version_number', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (latest?.version_number) {
+        nextVersion = Number(latest.version_number) + 1;
+      }
+
+      await (supabase as any).from('system_prompt_versions').insert({
+        prompt_key: updatedConfig.prompt_key,
+        version_number: nextVersion,
+        prompt_text: updatedConfig.prompt_text,
+        previous_prompt_text: previousPromptText,
+        change_type: options?.changeType || 'edit',
+        change_note: options?.changeNote?.trim() || null,
+        changed_by_user_id: editor.userId,
+        changed_by_name: editor.name,
+        changed_by_email: editor.email,
+      });
+    } catch (vErr) {
+      console.warn('[gsPromptStore] Could not insert version audit row:', vErr);
+    }
+
+    return { persistedToDb: !error, versionNumber: nextVersion, editorName: editor.name };
   } catch {
-    return { persistedToDb: false };
+    return { persistedToDb: false, editorName: editor.name };
   }
 }
 

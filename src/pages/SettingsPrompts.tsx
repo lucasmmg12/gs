@@ -18,12 +18,16 @@ import {
  ChevronRight,
  ChevronDown,
  AlertCircle,
+ History,
+ Clock,
+ UserCheck,
 } from 'lucide-react';
 import {
  DEFAULT_GS_PROMPTS,
  getStoredAISettings,
  loadAISettingsFromDb,
  loadAllGSPrompts,
+ loadPromptVersions,
  loadTokenUsageLogs,
  saveAISettingsToDb,
  saveGSPrompt,
@@ -31,6 +35,7 @@ import {
  type GSAISettings,
  type GSPromptConfig,
  type GSPromptKey,
+ type PromptVersionRecord,
 } from '../lib/gsPromptStore';
 import { supabase } from '../lib/supabase';
 import TokenUsageAuditModal from '../components/TokenUsageAuditModal';
@@ -60,7 +65,19 @@ export const SettingsPrompts: React.FC = () => {
  const [openRules, setOpenRules] = useState(false);
  const [openPrompts, setOpenPrompts] = useState(false);
  const [expandedPromptKey, setExpandedPromptKey] = useState<GSPromptKey | null>(null);
+ const [changeNote, setChangeNote] = useState('');
+ const [promptVersions, setPromptVersions] = useState<Record<string, PromptVersionRecord[]>>({});
+ const [loadingVersionsKey, setLoadingVersionsKey] = useState<string | null>(null);
+ const [openHistoryKey, setOpenHistoryKey] = useState<GSPromptKey | null>(null);
+ const [previewVersionId, setPreviewVersionId] = useState<string | null>(null);
  const [toast, setToast] = useState<string | null>(null);
+
+ const refreshPromptVersions = async (key: GSPromptKey) => {
+ setLoadingVersionsKey(key);
+ const rows = await loadPromptVersions(key);
+ setPromptVersions((prev) => ({ ...prev, [key]: rows }));
+ setLoadingVersionsKey(null);
+ };
 
  const refreshTokenLogs = async () => {
  setLoadingTokens(true);
@@ -98,19 +115,27 @@ export const SettingsPrompts: React.FC = () => {
  const handleSaveCurrentPrompt = async () => {
  setSaving(true);
  const [res] = await Promise.all([
- saveGSPrompt({
+ saveGSPrompt(
+ {
  ...currentPrompt,
  ai_provider: aiSettings.preferredProvider,
  model_name:
  aiSettings.preferredProvider === 'openai' ? aiSettings.openaiModel : aiSettings.anthropicModel,
- updated_by: 'Consultor Senior GS',
- }),
+ },
+ {
+ changeType: 'edit',
+ changeNote: changeNote.trim() || undefined,
+ }
+ ),
  saveAISettingsToDb(aiSettings),
  ]);
+ setChangeNote('');
+ await loadAllGSPrompts().then((loaded) => setPrompts(loaded));
+ await refreshPromptVersions(selectedKey);
  setSaving(false);
  showFeedback(
  res.persistedToDb
- ? `Prompt "${currentPrompt.title}" y motor IA guardados en Supabase.`
+ ? `Prompt guardado como v${res.versionNumber || 1} por ${res.editorName || 'Consultor GS'} y registrado en historial.`
  : `Prompt "${currentPrompt.title}" guardado localmente.`
  );
  };
@@ -119,8 +144,36 @@ export const SettingsPrompts: React.FC = () => {
  const factory = DEFAULT_GS_PROMPTS[selectedKey];
  const next = { ...prompts, [selectedKey]: { ...factory, updated_at: new Date().toISOString() } };
  setPrompts(next);
- await saveGSPrompt(next[selectedKey]);
- showFeedback(`Restaurado el prompt oficial GS PyME 2.0 para "${factory.title}".`);
+ const res = await saveGSPrompt(next[selectedKey], {
+ changeType: 'restore_factory',
+ changeNote: 'Restauración al estándar oficial de fábrica GS PyME 2.0',
+ });
+ await loadAllGSPrompts().then((loaded) => setPrompts(loaded));
+ await refreshPromptVersions(selectedKey);
+ showFeedback(
+ `Restaurada Base GS como v${res.versionNumber || 1} por ${res.editorName || 'Consultor GS'}.`
+ );
+ };
+
+ const handleRestoreVersion = async (key: GSPromptKey, ver: PromptVersionRecord) => {
+ setSaving(true);
+ const target = prompts[key];
+ const updated: GSPromptConfig = {
+ ...target,
+ prompt_text: ver.prompt_text,
+ updated_at: new Date().toISOString(),
+ };
+ setPrompts((prev) => ({ ...prev, [key]: updated }));
+ const res = await saveGSPrompt(updated, {
+ changeType: 'restore_version',
+ changeNote: `Restaurado desde versión v${ver.version_number} (${ver.changed_by_name})`,
+ });
+ await loadAllGSPrompts().then((loaded) => setPrompts(loaded));
+ await refreshPromptVersions(key);
+ setSaving(false);
+ showFeedback(
+ `Volviste a v${ver.version_number}. Registrado como v${res.versionNumber || ''} por ${res.editorName || 'Consultor GS'}.`
+ );
  };
 
  const handleSaveAISettingsOnly = async () => {
@@ -552,8 +605,12 @@ export const SettingsPrompts: React.FC = () => {
  <button
  type="button"
  onClick={() => {
+ const nextKey = expandedPromptKey === key ? null : key;
  setSelectedKey(key);
- setExpandedPromptKey((prev) => (prev === key ? null : key));
+ setExpandedPromptKey(nextKey);
+ if (nextKey) {
+ refreshPromptVersions(key);
+ }
  }}
  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors cursor-pointer text-left"
  >
@@ -578,9 +635,25 @@ export const SettingsPrompts: React.FC = () => {
  <div className="px-4 pb-4 pt-3 border-t border-slate-100 space-y-3 bg-white">
  <div className="flex flex-wrap items-center justify-between gap-2">
  <span className="text-[11px] text-slate-500">
- Última edición: {new Date(item.updated_at).toLocaleDateString('es-AR')} ({item.updated_by})
+ Última edición: {new Date(item.updated_at).toLocaleString('es-AR')} · <strong>{item.updated_by}</strong>
  </span>
- <div className="flex items-center gap-2">
+ <div className="flex flex-wrap items-center gap-2">
+ <button
+ type="button"
+ onClick={() => {
+ const nextOpen = openHistoryKey === key ? null : key;
+ setOpenHistoryKey(nextOpen);
+ if (nextOpen) refreshPromptVersions(key);
+ }}
+ className={`px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
+ openHistoryKey === key
+ ? 'bg-[#EDF3F8] border-[#17324D] text-[#17324D]'
+ : 'border-slate-300 hover:bg-slate-50 text-slate-700'
+ }`}
+ >
+ <History className="w-3.5 h-3.5" />
+ Historial ({(promptVersions[key] || []).length})
+ </button>
  <button
  type="button"
  onClick={handleRestoreFactoryPrompt}
@@ -601,6 +674,15 @@ export const SettingsPrompts: React.FC = () => {
  </button>
  </div>
  </div>
+
+ <input
+ type="text"
+ value={changeNote}
+ onChange={(e) => setChangeNote(e.target.value)}
+ placeholder="Nota breve del cambio (opcional, ej: 'Ajuste de tono ejecutivo en sección 3')..."
+ className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-700"
+ />
+
  <textarea
  rows={14}
  value={item.prompt_text}
@@ -612,6 +694,90 @@ export const SettingsPrompts: React.FC = () => {
  }
  className="w-full rounded-xl border border-slate-300 focus:border-[#17324D] focus:ring-1 focus:ring-[#17324D] p-4 font-mono text-xs text-slate-800 leading-relaxed bg-slate-50/60"
  />
+
+ {/* Immutable Version History & Rollback Drawer */}
+ {openHistoryKey === key && (
+ <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
+ <div className="flex items-center justify-between">
+ <h5 className="font-display text-xs font-bold text-[#17324D] flex items-center gap-1.5">
+ <History className="w-3.5 h-3.5" />
+ Registro Inmutable de Versiones (BD Supabase)
+ </h5>
+ {loadingVersionsKey === key && <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400" />}
+ </div>
+
+ {(promptVersions[key] || []).length === 0 ? (
+ <p className="text-[11px] text-slate-500">
+ Todavía no hay cambios registrados para este prompt. Apenas guardes una edición, quedará asentada con usuario, fecha/hora y el texto completo para poder volver atrás en cualquier momento.
+ </p>
+ ) : (
+ <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+ {(promptVersions[key] || []).map((ver, idx) => {
+ const isLatest = idx === 0;
+ const isPreviewing = previewVersionId === ver.id;
+ return (
+ <div key={ver.id} className="rounded-lg border border-slate-200 bg-white p-3 space-y-2">
+ <div className="flex flex-wrap items-center justify-between gap-2">
+ <div className="flex flex-wrap items-center gap-2 text-[11px]">
+ <span className={`px-2 py-0.5 rounded font-bold ${isLatest ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'}`}>
+ v{ver.version_number}{isLatest ? ' · Vigente' : ''}
+ </span>
+ <span className="px-2 py-0.5 rounded bg-[#EDF3F8] text-[#17324D] font-semibold">
+ {ver.change_type === 'restore_version'
+ ? 'Restauración'
+ : ver.change_type === 'restore_factory'
+ ? 'Base GS'
+ : 'Edición'}
+ </span>
+ <span className="flex items-center gap-1 font-semibold text-slate-800">
+ <UserCheck className="w-3 h-3 text-[#0D9488]" />
+ {ver.changed_by_name}
+ {ver.changed_by_email ? ` (${ver.changed_by_email})` : ''}
+ </span>
+ <span className="flex items-center gap-1 text-slate-500">
+ <Clock className="w-3 h-3" />
+ {new Date(ver.created_at).toLocaleString('es-AR')}
+ </span>
+ </div>
+
+ <div className="flex items-center gap-1.5">
+ <button
+ type="button"
+ onClick={() => setPreviewVersionId(isPreviewing ? null : ver.id)}
+ className="px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold text-slate-700 cursor-pointer"
+ >
+ {isPreviewing ? 'Ocultar prompt' : 'Ver prompt'}
+ </button>
+ {!isLatest && (
+ <button
+ type="button"
+ disabled={saving}
+ onClick={() => handleRestoreVersion(key, ver)}
+ className="px-2.5 py-1 rounded bg-[#17324D] hover:bg-[#0D9488] text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+ >
+ <RotateCcw className="w-3 h-3" />
+ Volver a v{ver.version_number}
+ </button>
+ )}
+ </div>
+ </div>
+
+ {ver.change_note && (
+ <p className="text-[11px] text-slate-600 italic">Nota: {ver.change_note}</p>
+ )}
+
+ {isPreviewing && (
+ <pre className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-mono text-slate-700 whitespace-pre-wrap max-h-56 overflow-y-auto">
+ {ver.prompt_text}
+ </pre>
+ )}
+ </div>
+ );
+ })}
+ </div>
+ )}
+ </div>
+ )}
  </div>
  )}
  </div>
