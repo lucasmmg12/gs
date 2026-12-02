@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import type { Database } from '../lib/database.types';
-import { Building2, Search, Plus, ChevronRight, Activity, Layers, X, Loader2, Eye, EyeOff, Mail, Lock, UserCheck, Copy, Check, RefreshCw, CheckCircle2 } from 'lucide-react';
+import { Building2, Search, Plus, ChevronRight, Activity, Layers, X, Loader2, Eye, EyeOff, Mail, Lock, UserCheck, Copy, Check, RefreshCw, CheckCircle2, ImagePlus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { syncPublicOrgsDirectoryToDb, saveOrgWorkspaceToDb } from '../lib/gsCloudSync';
 import { StepAssistantBanner } from '../components/StepAssistantBanner';
+import { resizeImageFileToLogoDataUrl, saveClientLogo } from '../lib/clientLogoHelper';
 
 type Organization = Database['public']['Tables']['organizations']['Row'];
 
@@ -31,6 +32,25 @@ export default function Clients() {
  const [clients, setClients] = useState<Organization[]>([]);
  const [loading, setLoading] = useState(true);
  const [searchTerm, setSearchTerm] = useState('');
+ const [uploadingLogoId, setUploadingLogoId] = useState<string | null>(null);
+
+ const handleUploadClientLogo = async (orgId: string, file?: File) => {
+ if (!file) return;
+ setUploadingLogoId(orgId);
+ try {
+ const dataUrl = await resizeImageFileToLogoDataUrl(file, 256);
+ const res = await saveClientLogo(orgId, dataUrl);
+ if (res.ok) {
+ setClients((prev) => prev.map((c) => (c.id === orgId ? ({ ...c, logo_url: dataUrl } as any) : c)));
+ } else {
+ alert(res.error || 'No se pudo guardar el logo.');
+ }
+ } catch (err: any) {
+ alert(err?.message || 'Error procesando el logo.');
+ } finally {
+ setUploadingLogoId(null);
+ }
+ };
  
  // Modal state
  const [isModalOpen, setIsModalOpen] = useState(false);
@@ -308,9 +328,19 @@ export default function Clients() {
  <li key={client.id} className="hover:bg-slate-50/80 transition-colors group">
  <Link to={`/clients/${client.id}`} className="flex items-center justify-between gap-x-6 px-6 py-4.5">
  <div className="flex min-w-0 gap-x-4 items-center">
+ {(client as any).logo_url ? (
+ <div className="flex h-11 w-11 flex-none items-center justify-center rounded-xl bg-white border border-slate-200 p-1 overflow-hidden">
+ <img
+ src={(client as any).logo_url}
+ alt={`Logo ${client.name}`}
+ className="h-full w-full object-contain"
+ />
+ </div>
+ ) : (
  <div className="flex h-11 w-11 flex-none items-center justify-center rounded-xl bg-[#EDF3F8] text-[#17324D] group-hover:bg-[#17324D] group-hover:text-white transition-colors">
  <Building2 className="h-5 w-5" />
  </div>
+ )}
  <div className="min-w-0 flex-auto">
  <p className="font-display text-sm font-bold text-slate-900 group-hover:text-[#17324D] transition-colors tracking-tight">
  {client.name}
@@ -328,7 +358,29 @@ export default function Clients() {
  </div>
  </div>
  </div>
- <div className="flex items-center gap-3">
+ <div className="flex items-center gap-2.5">
+ <label
+ onClick={(e) => e.stopPropagation()}
+ className="hidden sm:inline-flex items-center gap-1 rounded-lg bg-white hover:bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:text-[#17324D] border border-slate-200 transition-colors cursor-pointer"
+ title={(client as any).logo_url ? 'Cambiar logo del cliente' : 'Subir logo del cliente'}
+ >
+ {uploadingLogoId === client.id ? (
+ <Loader2 className="h-3 w-3 animate-spin text-[#0D9488]" />
+ ) : (
+ <ImagePlus className="h-3 w-3 text-[#0D9488]" />
+ )}
+ <span>{(client as any).logo_url ? 'Logo' : 'Subir logo'}</span>
+ <input
+ type="file"
+ accept="image/*"
+ className="hidden"
+ onChange={(e) => {
+ const file = e.target.files?.[0];
+ e.target.value = '';
+ handleUploadClientLogo(client.id, file);
+ }}
+ />
+ </label>
  <Link
  to={`/portal/${client.id}`}
  onClick={(e) => e.stopPropagation()}

@@ -7,14 +7,36 @@ import {
  Activity,
  ChevronRight,
  ArrowUpRight,
+ ImagePlus,
+ Loader2,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { resizeImageFileToLogoDataUrl, saveClientLogo } from '../lib/clientLogoHelper';
 
 export default function Dashboard() {
  const [clientsCount, setClientsCount] = useState(0);
  const [meetingsCount, setMeetingsCount] = useState(0);
  const [minutesCount, setMinutesCount] = useState(0);
  const [clients, setClients] = useState<any[]>([]);
+ const [uploadingLogoId, setUploadingLogoId] = useState<string | null>(null);
+
+ const handleUploadClientLogo = async (orgId: string, file?: File) => {
+ if (!file) return;
+ setUploadingLogoId(orgId);
+ try {
+ const dataUrl = await resizeImageFileToLogoDataUrl(file, 256);
+ const res = await saveClientLogo(orgId, dataUrl);
+ if (res.ok) {
+ setClients((prev) => prev.map((c) => (c.id === orgId ? { ...c, logo_url: dataUrl } : c)));
+ } else {
+ alert(res.error || 'No se pudo guardar el logo.');
+ }
+ } catch (err: any) {
+ alert(err?.message || 'Error procesando la imagen del logo.');
+ } finally {
+ setUploadingLogoId(null);
+ }
+ };
 
  const fetchDashboardStats = async () => {
  const { data: orgs } = await supabase.from('organizations').select('*').order('name');
@@ -136,9 +158,19 @@ export default function Dashboard() {
  className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-slate-50/70 transition-colors group"
  >
  <Link to={`/clients/${client.id}`} className="flex items-center gap-4 min-w-0 flex-1">
- <div className="h-10 w-10 rounded-xl bg-[#EDF3F8] text-[#17324D] flex items-center justify-center font-display font-bold text-sm shrink-0 group-hover:bg-[#17324D] group-hover:text-white transition-colors">
+ {client.logo_url ? (
+ <div className="h-11 w-11 rounded-xl bg-white border border-slate-200 p-1 flex items-center justify-center shrink-0 overflow-hidden shadow-2xs">
+ <img
+ src={client.logo_url}
+ alt={`Logo ${client.name}`}
+ className="h-full w-full object-contain"
+ />
+ </div>
+ ) : (
+ <div className="h-11 w-11 rounded-xl bg-[#EDF3F8] text-[#17324D] flex items-center justify-center font-display font-bold text-sm shrink-0 group-hover:bg-[#17324D] group-hover:text-white transition-colors">
  {client.name?.substring(0, 2).toUpperCase() || 'GS'}
  </div>
+ )}
  <div className="min-w-0">
  <p className="font-display text-sm font-bold text-slate-900 group-hover:text-[#17324D] truncate">
  {client.name}
@@ -150,7 +182,29 @@ export default function Dashboard() {
  </div>
  </Link>
 
- <div className="flex items-center gap-3 shrink-0">
+ <div className="flex items-center gap-2.5 shrink-0">
+ <label
+ className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-600 hover:text-[#17324D] border border-slate-200 text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer"
+ title={client.logo_url ? 'Cambiar logo del cliente' : 'Subir logo del cliente'}
+ >
+ {uploadingLogoId === client.id ? (
+ <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0D9488]" />
+ ) : (
+ <ImagePlus className="h-3.5 w-3.5 text-[#0D9488]" />
+ )}
+ <span>{client.logo_url ? 'Cambiar logo' : 'Subir logo'}</span>
+ <input
+ type="file"
+ accept="image/*"
+ className="hidden"
+ onChange={(e) => {
+ const file = e.target.files?.[0];
+ e.target.value = '';
+ handleUploadClientLogo(client.id, file);
+ }}
+ />
+ </label>
+
  <Link
  to={`/portal/${client.id}`}
  className="px-3 py-1.5 rounded-lg bg-[#F0FDFA] hover:bg-teal-100/70 text-[#0F766E] border border-teal-200/80 text-xs font-semibold transition-colors"
