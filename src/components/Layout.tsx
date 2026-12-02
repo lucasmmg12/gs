@@ -460,10 +460,54 @@ export default function Layout({ roleInfo }: { roleInfo?: UserRoleInfo | null })
  </div>
  )}
 
- {/* Scrollable Workspace Canvas */}
- <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+ {/* Scrollable Workspace Canvas with Asymmetric Grow Labs B&W Watermark */}
+ <div className="relative flex-1 flex flex-col min-h-0 overflow-hidden">
+ {/* Fixed Asymmetric Background Logos (B&W, no background, 80% transparent = opacity-20) */}
+ <div
+ aria-hidden="true"
+ className="pointer-events-none select-none absolute inset-0 z-0 overflow-hidden"
+ >
+ <img
+ src="/grow-logo-clean.png"
+ alt=""
+ className="absolute top-[6%] left-[3%] w-36 object-contain grayscale mix-blend-multiply opacity-20 -rotate-12"
+ />
+ <img
+ src="/grow-logo-clean.png"
+ alt=""
+ className="absolute top-[12%] right-[6%] w-44 object-contain grayscale mix-blend-multiply opacity-20 rotate-12"
+ />
+ <img
+ src="/grow-logo-clean.png"
+ alt=""
+ className="absolute top-[42%] left-[18%] w-28 object-contain grayscale mix-blend-multiply opacity-20 rotate-6"
+ />
+ <img
+ src="/grow-logo-clean.png"
+ alt=""
+ className="absolute top-[48%] right-[14%] w-36 object-contain grayscale mix-blend-multiply opacity-20 -rotate-6"
+ />
+ <img
+ src="/grow-logo-clean.png"
+ alt=""
+ className="absolute bottom-[10%] left-[6%] w-40 object-contain grayscale mix-blend-multiply opacity-20 rotate-10"
+ />
+ <img
+ src="/grow-logo-clean.png"
+ alt=""
+ className="absolute bottom-[18%] left-[48%] w-32 object-contain grayscale mix-blend-multiply opacity-20 -rotate-10"
+ />
+ <img
+ src="/grow-logo-clean.png"
+ alt=""
+ className="absolute bottom-[6%] right-[4%] w-36 object-contain grayscale mix-blend-multiply opacity-20 rotate-14"
+ />
+ </div>
+
+ <main className="relative z-10 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
  <Outlet />
  </main>
+ </div>
  </div>
 
  {/* Mobile Backdrop */}
