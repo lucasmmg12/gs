@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { 
  Download, FileText, 
  CheckCircle2, Sparkles, Edit3, Save, Plus, 
- Users, History, Trash2, Target
+ Users, Trash2, Target
 } from 'lucide-react';
 import { QualityApprovalBadge } from '../QualityApprovalBadge';
 import type { ApprovalStatus, AuditConsultants } from '../QualityApprovalBadge';
@@ -384,30 +384,62 @@ La empresa factura más de $2.5M USD anuales con un margen neto superior al 18%,
  </div>
  </div>
 
- {/* Timeline / Selector de Versiones */}
- <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-1 border-t border-zinc-100">
- <span className="text-xs font-bold text-zinc-400 flex items-center gap-1 shrink-0 mr-1">
- <History className="w-3.5 h-3.5" /> Versiones:
- </span>
- {revisions.map((rev, idx) => (
+ {/* Timeline Horizontal de Versiones */}
+ <div className="pt-3 border-t border-slate-100">
+ <div className="flex items-center gap-1 overflow-x-auto pb-1">
+ {revisions.map((rev, idx) => {
+ const isActive = idx === selectedRevIndex;
+ return (
+ <div key={rev.id} className="flex items-center shrink-0">
+ {idx > 0 && (
+ <div
+ className={`w-6 sm:w-10 h-0.5 mx-1 rounded-full ${
+ idx <= selectedRevIndex ? 'bg-[#0D9488]' : 'bg-slate-200'
+ }`}
+ />
+ )}
  <button
- key={rev.id}
  type="button"
  onClick={() => setSelectedRevIndex(idx)}
- className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all shrink-0 border ${
- idx === selectedRevIndex
- ? 'bg-[#17324D] text-white border-zinc-950 shadow-xs'
- : 'bg-zinc-50 hover:bg-zinc-100 text-zinc-700 border-zinc-200'
+ className={`group flex items-center gap-2.5 px-3 py-2 rounded-xl transition-all cursor-pointer text-left border ${
+ isActive
+ ? 'bg-[#F0FDFA] border-[#0D9488] shadow-2xs'
+ : 'bg-white border-transparent hover:bg-slate-50 hover:border-slate-200'
+ }`}
+ >
+ <span
+ className={`h-2.5 w-2.5 rounded-full shrink-0 transition-transform ${
+ rev.isBaselineRev0
+ ? 'bg-emerald-500 ring-4 ring-emerald-500/20'
+ : isActive
+ ? 'bg-[#0D9488] ring-4 ring-[#0D9488]/20'
+ : 'bg-slate-300 group-hover:bg-slate-400'
+ }`}
+ />
+ <div className="leading-tight">
+ <div className="flex items-center gap-1.5">
+ <span
+ className={`text-xs font-bold ${
+ isActive ? 'text-[#17324D]' : 'text-slate-600 group-hover:text-slate-900'
  }`}
  >
  {rev.revisionCode}
+ </span>
  {rev.isBaselineRev0 && (
- <span className="ml-1.5 text-[9px] bg-emerald-500 text-white px-1.5 py-0.2 rounded-full">
+ <span className="text-[9px] font-bold bg-emerald-600 text-white px-1.5 py-0.5 rounded-full">
  REV 0
  </span>
  )}
+ </div>
+ <span className="text-[10px] text-slate-400 font-mono">
+ {rev.date || `Paso ${idx + 1}`}
+ </span>
+ </div>
  </button>
- ))}
+ </div>
+ );
+ })}
+ </div>
  </div>
  </div>
 
