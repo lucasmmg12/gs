@@ -769,7 +769,27 @@ export function buildGsExecutiveReportHtml(input: ExecutivePdfInput, narrative: 
   <title>Informe Ejecutivo de Diagnóstico Estratégico — ${esc(client.name)}</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
-    @page { size: A4; margin: 16mm 16mm 18mm 16mm; }
+    @page {
+      size: A4;
+      margin: 16mm 16mm 18mm 16mm;
+      @bottom-left {
+        content: "GS Consultora · Informe de Diagnóstico Estratégico — ${esc(client.name)}";
+        font-family: 'Inter', sans-serif;
+        font-size: 7.5pt;
+        color: #6B7280;
+      }
+      @bottom-right {
+        content: "Página " counter(page) " de " counter(pages);
+        font-family: 'Inter', sans-serif;
+        font-size: 7.5pt;
+        font-weight: 700;
+        color: #7A1C24;
+      }
+    }
+    @page :first {
+      @bottom-left { content: none; }
+      @bottom-right { content: none; }
+    }
     * { box-sizing: border-box; }
     body {
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;

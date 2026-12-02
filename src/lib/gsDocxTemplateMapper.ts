@@ -9,6 +9,7 @@ import type {
   OfficialMinuteDocxOptions,
   OfficialDiagnostic360DocxOptions,
 } from './gsOfficialExporter';
+import { buildMinuteOfficialFileName } from './gsMinutePdfExporter';
 
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
@@ -274,6 +275,22 @@ export async function exportTemplateExactMinuteDocx(opts: OfficialMinuteDocxOpti
   if (protoTitleP) body.appendChild(protoTitleP);
   if (metaTable) body.appendChild(metaTable);
   if (protoSpacerP) body.appendChild(protoSpacerP.cloneNode(true));
+
+  // Optional RESUMEN block matching 01 Pruebas official minutes
+  if (opts.executiveSummary && opts.executiveSummary.trim()) {
+    if (protoTemasHeadingP) {
+      const resHeading = protoTemasHeadingP.cloneNode(true) as Element;
+      setParagraphPlainTextPreservingFirstRunStyle(wDoc, resHeading, 'RESUMEN');
+      body.appendChild(resHeading);
+    }
+    if (protoTopicIntroP) {
+      const resBody = protoTopicIntroP.cloneNode(true) as Element;
+      setParagraphPlainTextPreservingFirstRunStyle(wDoc, resBody, opts.executiveSummary.trim());
+      body.appendChild(resBody);
+    }
+    if (protoSpacerP) body.appendChild(protoSpacerP.cloneNode(true));
+  }
+
   if (protoTemasHeadingP) body.appendChild(protoTemasHeadingP);
 
   const topics =
@@ -347,7 +364,18 @@ export async function exportTemplateExactMinuteDocx(opts: OfficialMinuteDocxOpti
     compression: 'DEFLATE',
   });
 
-  triggerBlobDownload(outBlob, `${projectCode}-${safeClient}-Minuta_de_Seguimiento_Rev${revClean}.docx`);
+  const fileName = buildMinuteOfficialFileName(
+    {
+      projectCode,
+      clientName: safeClient,
+      sessionNumber: opts.sessionNumber,
+      shortDate: opts.shortDate,
+      meetingDate,
+      revision: revClean,
+    },
+    'docx'
+  );
+  triggerBlobDownload(outBlob, fileName);
 }
 
 function optionToLikert1to5(questionId: number, opt?: ResponseOptionValue, override?: number): number | null {

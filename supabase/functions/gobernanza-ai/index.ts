@@ -399,6 +399,63 @@ Incluí 4 a 8 cifrasClave, 6 hallazgosEstrategicos y 6 objetivosEstrategicos (OE
       );
     }
 
+    // 5. GENERADOR DE INFORME PRELIMINAR OMV (Círculo Virtuoso de la Acción — Paso 1)
+    if (action === 'generate_omv_report') {
+      const { client_name, rubro, location, project_code, horizon_date, omv_seed, answered_summary } = body;
+      const horizonLabel = horizon_date || `agosto de ${new Date().getFullYear() + 3}`;
+      const omvPrompt = `Eres un Socio Director de GS Consultora experto en el método Círculo Virtuoso de la Acción (CVA).
+Debes redactar el "Informe Preliminar de Objetivo Material Visualizado (OMV)" para "${client_name}" (Rubro: ${rubro || 'PyME'}, Ubicación: ${location || 'Argentina'}, Proyecto: ${project_code || '26-028'}).
+REGLA DE ORO DEL OMV: Toda la sección 3 (dimensiones 3.1 a 3.8/3.9) DEBE redactarse en TIEMPO PRESENTE, como si el horizonte (${horizonLabel}) YA ESTUVIERA CUMPLIDO. Sin expresiones deseosas ("quisiéramos", "esperamos"). Usa hechos concretos derivados de las evidencias del cliente.
+Devuelve EXCLUSIVAMENTE JSON válido con esta estructura exacta:
+{
+  "clientDescription": "${client_name} — breve descripción del estudio/empresa (${location || 'Argentina'})",
+  "marcoMetodologico": ["párrafo 1 explicando CVA Paso 1: OMV y el horizonte ${horizonLabel}", "párrafo 2 sobre la consolidación del trabajo con la dirección"],
+  "situacionPartida": ["párrafo 1 síntesis honesta del punto de partida real", "párrafo 2 principales tensiones actuales a resolver"],
+  "dimensionesOmv": [
+    { "codigo": "3.1", "titulo": "Dirección y roles de los socios", "parrafos": [{ "texto": "..." }] },
+    { "codigo": "3.2", "titulo": "Estructura técnica y operativa", "parrafos": [{ "texto": "..." }] },
+    { "codigo": "3.3", "titulo": "Producción y ejecución de servicios/obras", "parrafos": [{ "texto": "..." }] },
+    { "codigo": "3.4", "titulo": "Administración, compras y finanzas", "parrafos": [{ "texto": "..." }] },
+    { "codigo": "3.5", "titulo": "Estructura societaria, formalización y patrimonio", "parrafos": [{ "texto": "..." }] },
+    { "codigo": "3.6", "titulo": "Comercial, posicionamiento y cartera de clientes", "parrafos": [{ "texto": "..." }] },
+    { "codigo": "3.7", "titulo": "Equipo humano, cultura y delegación", "parrafos": [{ "texto": "..." }] },
+    { "codigo": "3.8", "titulo": "Propósito, calidad de vida y continuidad", "parrafos": [{ "texto": "..." }] }
+  ],
+  "mision": "Declaración formal de Misión clara y ejecutable",
+  "vision": "Declaración formal de Visión alineada al horizonte ${horizonLabel}",
+  "indicadores": [
+    { "indicador": "Formalización societaria", "estadoHorizonte": "..." },
+    { "indicador": "Facturación y rentabilidad objetivo", "estadoHorizonte": "..." },
+    { "indicador": "Fondo de reserva operativo", "estadoHorizonte": "..." },
+    { "indicador": "Gobernanza y tiempo estratégico", "estadoHorizonte": "..." },
+    { "indicador": "Estructura de equipo y roles", "estadoHorizonte": "..." },
+    { "indicador": "Procesos y estandarización", "estadoHorizonte": "..." },
+    { "indicador": "Sistemas y control de gestión", "estadoHorizonte": "..." },
+    { "indicador": "Cartera y recurrencia comercial", "estadoHorizonte": "..." },
+    { "indicador": "Calidad de vida y autonomía del dueño", "estadoHorizonte": "..." }
+  ],
+  "hitosReferencia": ["Antecedente concreto 1 que respalda la capacidad del cliente", "Antecedente concreto 2", "Antecedente concreto 3"],
+  "continuidadCva": ["Paso 2 — Límites (positivos y negativos)", "Paso 3 — Puntos Críticos", "Paso 4 — Concentración de la mejor energía en las acciones críticas del Master Plan"]
+}`;
+
+      const { response: chatResponse, modelUsed } = await createCompletionWithCascade(openai, {
+        messages: [
+          { role: 'system', content: omvPrompt },
+          {
+            role: 'user',
+            content: `OMV BASE / SEMILLA:\n${omv_seed || '(No provisto)'}\n\nEVIDENCIAS DEL DIAGNÓSTICO 360°:\n${JSON.stringify(answered_summary || []).slice(0, 26000)}`
+          }
+        ],
+        response_format: { type: 'json_object' }
+      });
+
+      const parsed = JSON.parse(chatResponse.choices[0].message?.content || '{}');
+      return new Response(
+        JSON.stringify({ success: true, omv: parsed, aiModelUsed: modelUsed }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
+      );
+    }
+
     return new Response(JSON.stringify({ error: 'Action not recognized' }), { headers: corsHeaders, status: 400 });
 
   } catch (error: any) {

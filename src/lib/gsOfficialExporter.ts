@@ -34,6 +34,7 @@ import {
   exportTemplateExactMinuteDocx,
   exportTemplateExactDiagnostic360Docx,
 } from './gsDocxTemplateMapper';
+import { exportDiagnostic360Rev10Docx } from './gsDiagnostic360Rev10Docx';
 
 function triggerBlobDownload(blob: Blob, fileName: string): void {
   const url = URL.createObjectURL(blob);
@@ -387,10 +388,10 @@ export function exportLegacySheetJsMasterPlanWorkbook(opts: OfficialMasterPlanEx
           typeof task.progress === 'number' && task.progress > 0
             ? Math.min(1, Math.max(0, task.progress / 100))
             : task.status === 'FINALIZADO'
-            ? 1
-            : task.status === 'EN PROCESO' || task.status === 'RETRASADO'
-            ? 0.5
-            : 0;
+              ? 1
+              : task.status === 'EN PROCESO' || task.status === 'RETRASADO'
+                ? 0.5
+                : 0;
 
         if (children && children.length > 0) {
           const firstChildRow = taskRowIndex.get(children[0].id) || excelRow + 1;
@@ -429,10 +430,10 @@ export function exportLegacySheetJsMasterPlanWorkbook(opts: OfficialMasterPlanEx
             task.status === 'FINALIZADO'
               ? '■'
               : task.status === 'EN PROCESO'
-              ? '▶'
-              : task.status === 'RETRASADO'
-              ? '!'
-              : '●';
+                ? '▶'
+                : task.status === 'RETRASADO'
+                  ? '!'
+                  : '●';
           ganttMonths.forEach((gm, gIdx) => {
             if (gm.ym >= startYm && gm.ym <= endYm) {
               r[21 + gIdx] = marker;
@@ -1015,18 +1016,27 @@ function thinBorders(color = GS_BORDER) {
 }
 
 export interface OfficialMinuteDocxOptions {
-  projectCode?: string; // e.g. '00-000' or '26-030'
+  projectCode?: string; // e.g. '00-000' or '26-028'
   revision?: string; // e.g. '0'
+  sessionNumber?: number | string; // e.g. 1 -> N01
+  shortDate?: string; // e.g. '25-08-26'
   clientName: string;
   meetingTitle: string;
   meetingDate: string;
   motivo: string;
+  executiveSummary?: string; // Bloque RESUMEN explícito antes de los temas
   attendeesGS: string[];
   attendeesClient: string[];
   topicsDiscussed: {
     title: string;
     intro?: string;
     points: string[];
+  }[];
+  riskMatrix?: {
+    dimension: string;
+    probability: number;
+    impact: number;
+    level: string;
   }[];
   commitments: {
     responsible: string;
@@ -1189,18 +1199,18 @@ export async function exportOfficialMinuteDocx(opts: OfficialMinuteDocxOptions):
           spacing: { after: 90 },
           children: hasLeadConcept
             ? [
-                new TextRun({
-                  text: cleaned.slice(0, colonIdx + 1),
-                  bold: true,
-                  size: 21,
-                  font: 'Calibri',
-                }),
-                new TextRun({
-                  text: cleaned.slice(colonIdx + 1),
-                  size: 21,
-                  font: 'Calibri',
-                }),
-              ]
+              new TextRun({
+                text: cleaned.slice(0, colonIdx + 1),
+                bold: true,
+                size: 21,
+                font: 'Calibri',
+              }),
+              new TextRun({
+                text: cleaned.slice(colonIdx + 1),
+                size: 21,
+                font: 'Calibri',
+              }),
+            ]
             : [new TextRun({ text: cleaned, size: 21, font: 'Calibri' })],
         })
       );
@@ -1212,17 +1222,17 @@ export async function exportOfficialMinuteDocx(opts: OfficialMinuteDocxOptions):
     opts.commitments && opts.commitments.length > 0
       ? opts.commitments
       : [
-          {
-            responsible: `Socios ${opts.clientName}`,
-            task: 'Revisar avances y fechas comprometidas de las actividades activas del Master Plan.',
-            deadline: 'Próxima sesión',
-          },
-          {
-            responsible: 'Consultora GS',
-            task: 'Consolidar actualización de indicadores y seguimiento metodológico del eje trabajado.',
-            deadline: 'Próxima semana',
-          },
-        ];
+        {
+          responsible: `Socios ${opts.clientName}`,
+          task: 'Revisar avances y fechas comprometidas de las actividades activas del Master Plan.',
+          deadline: 'Próxima sesión',
+        },
+        {
+          responsible: 'Consultora GS',
+          task: 'Consolidar actualización de indicadores y seguimiento metodológico del eje trabajado.',
+          deadline: 'Próxima semana',
+        },
+      ];
 
   const commitmentsTable = new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
@@ -1420,6 +1430,12 @@ function optionToLikert1to5(questionId: number, opt?: ResponseOptionValue, overr
  * - Matriz IRE (12 dimensiones ponderadas = 100%) + Tabla IME por Área (9 áreas = 100%) + Lectura IME × IRE
  */
 export async function exportOfficialDiagnostic360Docx(opts: OfficialDiagnostic360DocxOptions): Promise<void> {
+  try {
+    await exportDiagnostic360Rev10Docx(opts);
+    return;
+  } catch (err) {
+    console.warn('[gsOfficialExporter] Fallback to legacy template Diagnostic 360 DOCX:', err);
+  }
   try {
     await exportTemplateExactDiagnostic360Docx(opts);
     return;
