@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { jsPDF } from 'jspdf';
 import { 
  Download, FileText, 
  CheckCircle2, Sparkles, Edit3, Save, Plus, 
@@ -260,6 +261,119 @@ La empresa factura más de $2.5M USD anuales con un margen neto superior al 18%,
  setSelectedRevIndex(next.length - 1);
  setCurrentText('');
  setIsEditingText(true);
+ };
+
+ const handleExportOmvDeclarationPdf = () => {
+ const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+ const pageW = doc.internal.pageSize.getWidth();
+ const pageH = doc.internal.pageSize.getHeight();
+ const marginX = 18;
+ const contentW = pageW - marginX * 2;
+
+ const now = new Date();
+ const emittedDateTime = `${now.toLocaleDateString('es-AR', {
+ day: '2-digit',
+ month: '2-digit',
+ year: 'numeric',
+ })} · ${now.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })} hs`;
+ const revLabel = activeRev?.revisionCode || 'Rev A';
+ const bodyText = (currentText || activeRev?.declarationText || '').trim() || 'Sin declaración registrada en esta revisión.';
+
+ // Header bar (System aesthetic: #17324D navy + #0D9488 teal stripe)
+ doc.setFillColor(23, 50, 77);
+ doc.rect(0, 0, pageW, 34, 'F');
+ doc.setFillColor(13, 148, 136);
+ doc.rect(0, 34, pageW, 1.5, 'F');
+
+ doc.setFont('helvetica', 'bold');
+ doc.setFontSize(9);
+ doc.setTextColor(94, 234, 212);
+ doc.text('ESTUDIO GS CONSULTORA · OBJETIVO MATERIAL VISUALIZADO (OMV)', marginX, 13);
+
+ doc.setFont('helvetica', 'bold');
+ doc.setFontSize(16);
+ doc.setTextColor(255, 255, 255);
+ doc.text(client.name || 'Empresa Cliente', marginX, 24);
+
+ // Metadata box (Version + Date & Time)
+ const metaY = 42;
+ doc.setFillColor(240, 253, 250);
+ doc.setDrawColor(153, 246, 228);
+ doc.setLineWidth(0.35);
+ doc.roundedRect(marginX, metaY, contentW, 20, 2.5, 2.5, 'FD');
+
+ doc.setFont('helvetica', 'bold');
+ doc.setFontSize(8);
+ doc.setTextColor(15, 118, 110);
+ doc.text('VERSIÓN DEL OMV', marginX + 5, metaY + 7);
+ doc.text('FECHA Y HORA DE EMISIÓN', marginX + contentW * 0.55, metaY + 7);
+
+ doc.setFont('helvetica', 'bold');
+ doc.setFontSize(10);
+ doc.setTextColor(23, 50, 77);
+ doc.text(revLabel, marginX + 5, metaY + 14.5);
+ doc.text(emittedDateTime, marginX + contentW * 0.55, metaY + 14.5);
+
+ // Section title
+ let y = metaY + 30;
+ doc.setFont('helvetica', 'bold');
+ doc.setFontSize(12);
+ doc.setTextColor(23, 50, 77);
+ doc.text('Declaración Escrita Oficial del OMV', marginX, y);
+ y += 3;
+ doc.setDrawColor(226, 232, 240);
+ doc.setLineWidth(0.3);
+ doc.line(marginX, y, pageW - marginX, y);
+ y += 8;
+
+ // OMV body paragraphs with automatic pagination
+ doc.setFont('helvetica', 'normal');
+ doc.setFontSize(10.5);
+ doc.setTextColor(30, 41, 59);
+
+ const paragraphs = bodyText.split(/\n+/).filter((p) => p.trim().length > 0);
+ for (const para of paragraphs) {
+ const lines = doc.splitTextToSize(para.trim(), contentW);
+ for (const line of lines) {
+ if (y > pageH - 26) {
+ doc.addPage();
+ y = 24;
+ }
+ doc.text(line, marginX, y);
+ y += 5.8;
+ }
+ y += 3.5;
+ }
+
+ // Footer on every page with "Powered by Grow Labs"
+ const totalPages = doc.getNumberOfPages();
+ for (let p = 1; p <= totalPages; p++) {
+ doc.setPage(p);
+ doc.setDrawColor(226, 232, 240);
+ doc.setLineWidth(0.25);
+ doc.line(marginX, pageH - 16, pageW - marginX, pageH - 16);
+
+ doc.setFont('helvetica', 'normal');
+ doc.setFontSize(7.5);
+ doc.setTextColor(100, 116, 139);
+ doc.text(`${client.name} · ${revLabel} · ${emittedDateTime}`, marginX, pageH - 10.5);
+
+ doc.setFont('helvetica', 'bold');
+ doc.setFontSize(7.5);
+ doc.setTextColor(13, 148, 136);
+ doc.text('Powered by Grow Labs', pageW - marginX, pageH - 10.5, { align: 'right' });
+
+ if (totalPages > 1) {
+ doc.setFont('helvetica', 'normal');
+ doc.setFontSize(7);
+ doc.setTextColor(148, 163, 184);
+ doc.text(`Página ${p} de ${totalPages}`, pageW / 2, pageH - 6.5, { align: 'center' });
+ }
+ }
+
+ const slug = (client.name || 'Cliente').trim().replace(/[^a-zA-Z0-9ÁÉÍÓÚáéíóúÑñ]+/g, '_');
+ const revSlug = revLabel.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+ doc.save(`${slug}_OMV_${revSlug}.pdf`);
  };
 
  // Mark as Consensual Revision 0 (Línea Base Oficial)
@@ -574,8 +688,8 @@ La empresa factura más de $2.5M USD anuales con un margen neto superior al 18%,
 
  <button
  type="button"
- onClick={() => window.print()}
- className="px-3.5 py-1.5 bg-[#17324D] hover:bg-[#0F2438] text-white rounded-lg text-xs font-bold font-display flex items-center gap-1.5 transition-colors"
+ onClick={handleExportOmvDeclarationPdf}
+ className="px-3.5 py-1.5 bg-[#17324D] hover:bg-[#0F2438] text-white rounded-lg text-xs font-bold font-display flex items-center gap-1.5 transition-colors cursor-pointer"
  >
  <Download className="w-3.5 h-3.5 text-[#5EEAD4]" />
  Exportar PDF
