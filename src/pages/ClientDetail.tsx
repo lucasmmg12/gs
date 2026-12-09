@@ -1502,6 +1502,7 @@ export default function ClientDetail() {
  <StrategicMatricesView
  client={client}
  results={diagnosticResults}
+ diagnosticAnswers={diagnosticAnswers}
  onBackToQuestions={() => navigate(`/clients/${id}/diagnostic`)}
  />
  )}

@@ -618,12 +618,18 @@ Devuelve estrictamente un objeto JSON con esta estructura:
         global_ire,
         area_scores,
         answered_summary,
+        transcripts_summary,
+        sessions_count,
         part
       } = payload;
 
-      const headerCtx = `Sos Director Senior de GS Consultora redactando el "Informe Ejecutivo de Diagnóstico Estratégico" (Fase 1) para "${client_name}" (Rubro: ${industry || 'PyME'}, Código: ${project_code || '26-000'}, Socios: ${partners || 'Directorio'}, Consultores GS: ${consultants || 'Equipo GS Consultora'}).
-Tono: español rioplatense profesional, claro, directo y riguroso. NO inventes cifras fuera de la evidencia.
-Datos: IME Global ${global_ime}/100 | IRE Global ${global_ire}/100 | OMV: ${omv_text || 'En definición'}
+      const evidencesArr = Array.isArray(answered_summary) ? answered_summary : [];
+      const transcriptsArr = Array.isArray(transcripts_summary) ? transcripts_summary : [];
+
+      const headerCtx = `Sos Director Senior de GS Consultora redactando el "Informe Ejecutivo de Diagnóstico Estratégico" (Fase 1) para "${client_name}" (Rubro: ${industry || 'PyME'}, Código: ${project_code || '26-000'}, Socios: ${partners || 'Directorio'}, Consultores GS: ${consultants || 'Equipo GS Consultora'}, Sesiones relevadas: ${sessions_count || transcriptsArr.length || 0}).
+Tono: español rioplatense profesional, claro, directo, ejecutivo y riguroso, siguiendo exactamente la estructura editorial de GS Consultora.
+REGLA CRÍTICA DE EVIDENCIA: Toda la redacción debe basarse en hechos concretos, citas, cifras, personas, áreas y problemáticas reales presentes en las TRANSCRIPCIONES DE REUNIONES y en las RESPUESTAS DEL DIAGNÓSTICO 360° provistas. NO inventes cifras ni datos fuera de la evidencia; si un dato financiero o legal no fue relevado, indicalo honestamente en "informacionPendiente".
+Datos cuantitativos: IME Global ${global_ime}/100 | IRE Global ${global_ire}/100 | OMV: ${omv_text || 'En definición'}
 Scores por Área: ${JSON.stringify(area_scores || [])}`;
 
       const reportPrompt =
@@ -689,6 +695,23 @@ Devolvé estrictamente JSON con las secciones ejecutivas y matrices estratégica
 }
 Incluí 4 a 8 cifrasClave, 6 hallazgosEstrategicos y 6 objetivosEstrategicos (OE 1..OE 6).`;
 
+      const userEvidenceBlocks: string[] = [];
+      if (evidencesArr.length > 0) {
+        userEvidenceBlocks.push(
+          `=== 1. RESPUESTAS COMPLETADAS DEL DIAGNÓSTICO 360° (${evidencesArr.length} preguntas respondidas) ===\n${JSON.stringify(evidencesArr).slice(0, 26000)}`
+        );
+      }
+      if (transcriptsArr.length > 0) {
+        userEvidenceBlocks.push(
+          `=== 2. TRANSCRIPCIONES Y RESÚMENES DE REUNIONES REALES (${transcriptsArr.length} sesiones) ===\n${JSON.stringify(transcriptsArr).slice(0, 28000)}`
+        );
+      }
+      if (userEvidenceBlocks.length === 0) {
+        userEvidenceBlocks.push(
+          `Sin respuestas ni transcripciones detalladas cargadas todavía. Usá los puntajes IME/IRE por área y el rubro "${industry || 'PyME'}" para generar un informe preliminar honesto indicando la información pendiente de relevar.`
+        );
+      }
+
       const { response: chatResponse, modelUsed, providerUsed } = await createCompletionWithCascade(
         openai,
         {
@@ -696,7 +719,7 @@ Incluí 4 a 8 cifrasClave, 6 hallazgosEstrategicos y 6 objetivosEstrategicos (OE
             { role: 'system', content: reportPrompt },
             {
               role: 'user',
-              content: `EVIDENCIAS REALES DEL DIAGNÓSTICO 360° (103 PREGUNTAS):\n${JSON.stringify(answered_summary || []).slice(0, 32000)}`
+              content: userEvidenceBlocks.join('\n\n')
             }
           ],
           response_format: { type: 'json_object' }
@@ -708,8 +731,12 @@ Incluí 4 a 8 cifrasClave, 6 hallazgosEstrategicos y 6 objetivosEstrategicos (OE
           actionLabel: `Informe Ejecutivo Diagnóstico 360° (${part === 'axes' ? '10 Ejes' : 'Núcleo'})`,
           clientName: client_name || null,
           organizationId: payload?.organization_id || null,
-          detailSummary: `Redacción ejecutiva del bloque "${part || 'core'}" con ${(answered_summary || []).length} evidencias del Diagnóstico 360°`,
-          metadata: { part: part || 'core', evidences_count: (answered_summary || []).length },
+          detailSummary: `Redacción ejecutiva del bloque "${part || 'core'}" con ${evidencesArr.length} respuestas del Diagnóstico 360° y ${transcriptsArr.length} transcripciones de reuniones`,
+          metadata: {
+            part: part || 'core',
+            evidences_count: evidencesArr.length,
+            transcripts_count: transcriptsArr.length,
+          },
         }
       );
 

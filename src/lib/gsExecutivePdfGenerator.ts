@@ -92,12 +92,21 @@ export interface ExecutiveReportNarrative {
   secuenciaMasterPlan: string;
 }
 
+export interface ExecutiveTranscriptDigest {
+  title: string;
+  date: string;
+  type?: string;
+  summary?: string;
+  excerpt: string;
+}
+
 export interface ExecutivePdfInput {
   client: {
     id?: string;
     name: string;
     industry?: string;
     client_lead_name?: string;
+    logo_url?: string;
   };
   projectCode?: string;
   consultants?: string;
@@ -105,7 +114,9 @@ export interface ExecutivePdfInput {
   omvText?: string;
   sessionsCount?: number;
   results: FullDiagnosticResults;
+  diagnosticAnswers?: Record<number, string>;
   qualitativeAnswers?: Record<number, { answer: string; quote?: string; sourceSessionTitle?: string }>;
+  transcriptsSummary?: ExecutiveTranscriptDigest[];
   narrativeOverride?: ExecutiveReportNarrative;
 }
 
@@ -601,13 +612,19 @@ export function buildFallbackNarrative(input: ExecutivePdfInput): ExecutiveRepor
 export async function generateOrFetchExecutiveNarrative(input: ExecutivePdfInput): Promise<ExecutiveReportNarrative> {
   if (input.narrativeOverride) return input.narrativeOverride;
 
-  const cacheKey = input.client.id ? `gs_exec_report_narrative_v1_${input.client.id}` : null;
+  const transcriptsList = input.transcriptsSummary || [];
+  const sessionsCount = input.sessionsCount ?? transcriptsList.length;
+  const cacheKey = input.client.id ? `gs_exec_report_narrative_v2_${input.client.id}` : null;
   if (cacheKey) {
     try {
       const cached = localStorage.getItem(cacheKey);
       if (cached) {
         const parsed = JSON.parse(cached);
-        if (parsed?.ejes?.length >= 10 && parsed?.answeredCount === input.results.totalAnswered) {
+        if (
+          parsed?.narrative?.ejes?.length >= 10 &&
+          parsed?.answeredCount === input.results.totalAnswered &&
+          parsed?.sessionsCount === sessionsCount
+        ) {
           return parsed.narrative as ExecutiveReportNarrative;
         }
       }
@@ -619,27 +636,43 @@ export async function generateOrFetchExecutiveNarrative(input: ExecutivePdfInput
   try {
     const allQs = getAllDiagnosticQuestions();
     const qual = input.qualitativeAnswers || {};
+    const quant = input.diagnosticAnswers || {};
     const answeredSummary = allQs
-      .filter(q => qual[q.id]?.answer)
-      .map(q => ({
-        code: q.code,
-        area: DIAGNOSTIC_AREAS.find(a => a.id === q.areaId)?.name || q.areaId,
-        q: q.title,
-        a: qual[q.id].answer.slice(0, 320),
-      }));
+      .filter(q => qual[q.id]?.answer || quant[q.id])
+      .map(q => {
+        const quantVal = quant[q.id];
+        const opt = quantVal ? q.options.find(o => o.value === quantVal) : undefined;
+        const qualEntry = qual[q.id];
+        const combinedAnswer = [
+          opt ? `Opción seleccionada: ${opt.shortLabel} (${opt.label})` : '',
+          qualEntry?.answer ? `Evidencia: ${qualEntry.answer.slice(0, 320)}` : '',
+          qualEntry?.quote && qualEntry.quote !== qualEntry.answer ? `Cita: "${qualEntry.quote.slice(0, 180)}"` : '',
+        ]
+          .filter(Boolean)
+          .join(' | ');
+        return {
+          code: q.code,
+          area: DIAGNOSTIC_AREAS.find(a => a.id === q.areaId)?.name || q.areaId,
+          q: q.title,
+          a: combinedAnswer.slice(0, 420),
+        };
+      });
 
-    if (answeredSummary.length >= 10) {
+    if (answeredSummary.length >= 1 || transcriptsList.length >= 1) {
       const basePayload = {
+        organization_id: input.client.id || null,
         client_name: input.client.name,
         industry: input.client.industry || 'PyME',
         project_code: input.projectCode || '26-000',
         partners: input.client.client_lead_name || `Directorio de ${input.client.name}`,
         consultants: input.consultants || 'Equipo GS Consultora',
         omv_text: input.omvText || '',
+        sessions_count: sessionsCount,
         global_ime: input.results.globalIme,
         global_ire: input.results.globalIre,
         area_scores: input.results.areaScores.filter(a => a.areaNumber <= 10),
         answered_summary: answeredSummary,
+        transcripts_summary: transcriptsList,
       };
 
       const [coreRes, axesRes] = await Promise.all([
@@ -665,7 +698,11 @@ export async function generateOrFetchExecutiveNarrative(input: ExecutivePdfInput
           try {
             localStorage.setItem(
               cacheKey,
-              JSON.stringify({ answeredCount: input.results.totalAnswered, narrative: merged })
+              JSON.stringify({
+                answeredCount: input.results.totalAnswered,
+                sessionsCount,
+                narrative: merged,
+              })
             );
           } catch {
             // ignore quota
@@ -773,7 +810,7 @@ export function buildGsExecutiveReportHtml(input: ExecutivePdfInput, narrative: 
       size: A4;
       margin: 16mm 16mm 18mm 16mm;
       @bottom-left {
-        content: "GS Consultora · Informe de Diagnóstico Estratégico — ${esc(client.name)}";
+        content: "GS Consultora · Informe de Diagnóstico Estratégico — ${esc(client.name)} · Powered by Grow Labs";
         font-family: 'Inter', sans-serif;
         font-size: 7.5pt;
         color: #6B7280;
@@ -969,7 +1006,11 @@ export function buildGsExecutiveReportHtml(input: ExecutivePdfInput, narrative: 
     <div class="cover">
       <div class="cover-brand">G S &nbsp; C O N S U L T O R A</div>
       <div class="cover-sub">Desarrollo y Aceleración de PyMEs · Sistema Metodológico Integrado PyME 2.0</div>
-      <div class="cover-monogram">${esc(initials)}</div>
+      ${
+        client.logo_url
+          ? `<div style="margin:26px auto 12px auto;display:flex;justify-content:center"><img src="${esc(client.logo_url)}" alt="${esc(client.name)}" style="max-height:76px;max-width:220px;object-fit:contain;border-radius:10px" /></div>`
+          : `<div class="cover-monogram">${esc(initials)}</div>`
+      }
       <div class="cover-client-name">${esc(client.name.toUpperCase())}</div>
       <hr class="cover-rule" />
       <div class="cover-title">INFORME EJECUTIVO<br/>DE DIAGNÓSTICO ESTRATÉGICO</div>
@@ -1360,16 +1401,31 @@ export function buildGsExecutiveReportHtml(input: ExecutivePdfInput, narrative: 
  * and opens a crisp A4 print/save-to-PDF preview window.
  */
 export async function exportGsOfficialExecutivePdf(input: ExecutivePdfInput): Promise<void> {
-  // Hydrate qualitative answers from localStorage or Supabase if not explicitly passed
-  let qualMap = input.qualitativeAnswers || {};
-  if (Object.keys(qualMap).length === 0 && input.client.id) {
-    try {
-      const localRaw = localStorage.getItem(`gs_qualitative_answers_${input.client.id}`);
-      if (localRaw) qualMap = JSON.parse(localRaw);
-    } catch {
-      // ignore
+  // 1. Hydrate quantitative & qualitative diagnostic answers from input / localStorage / Supabase
+  let quantMap: Record<number, string> = { ...(input.diagnosticAnswers || {}) };
+  let qualMap: Record<number, { answer: string; quote?: string; sourceSessionTitle?: string }> = {
+    ...(input.qualitativeAnswers || {}),
+  };
+
+  if (input.client.id) {
+    if (Object.keys(quantMap).length === 0) {
+      try {
+        const localDiag = localStorage.getItem(`gs_diag_answers_${input.client.id}`);
+        if (localDiag) quantMap = JSON.parse(localDiag);
+      } catch {
+        // ignore
+      }
     }
     if (Object.keys(qualMap).length === 0) {
+      try {
+        const localRaw = localStorage.getItem(`gs_qualitative_answers_${input.client.id}`);
+        if (localRaw) qualMap = JSON.parse(localRaw);
+      } catch {
+        // ignore
+      }
+    }
+
+    if (Object.keys(quantMap).length === 0 || Object.keys(qualMap).length === 0) {
       try {
         const { data } = await (supabase.from('diagnostic_responses') as any)
           .select('answers')
@@ -1378,21 +1434,88 @@ export async function exportGsOfficialExecutivePdf(input: ExecutivePdfInput): Pr
           .limit(1)
           .maybeSingle();
         if (data?.answers && typeof data.answers === 'object') {
-          const parsed: Record<number, { answer: string; quote?: string; sourceSessionTitle?: string }> = {};
           Object.entries(data.answers).forEach(([k, v]: [string, any]) => {
-            if (v && typeof v === 'object' && (v.notes || v.evidence)) {
-              parsed[Number(k)] = {
-                answer: v.notes || v.evidence,
-                quote: v.evidence,
-                sourceSessionTitle: v.meetingTitle,
-              };
+            const qId = Number(k);
+            if (!Number.isFinite(qId)) return;
+            if (typeof v === 'string' && !quantMap[qId]) {
+              quantMap[qId] = v;
+            } else if (v && typeof v === 'object') {
+              if (typeof v.value === 'string' && !quantMap[qId]) {
+                quantMap[qId] = v.value;
+              }
+              if ((v.notes || v.evidence) && !qualMap[qId]) {
+                qualMap[qId] = {
+                  answer: v.notes || v.evidence,
+                  quote: v.evidence,
+                  sourceSessionTitle: v.meetingTitle,
+                };
+              }
             }
           });
-          qualMap = parsed;
         }
       } catch {
         // ignore
       }
+    }
+  }
+
+  // 2. Hydrate real recorded session transcripts from Supabase gobernanza_entrevistas
+  let transcriptsSummary: ExecutiveTranscriptDigest[] = input.transcriptsSummary || [];
+  let sessionsCount = input.sessionsCount;
+  if (transcriptsSummary.length === 0 && input.client.id) {
+    try {
+      const { data: interviews } = await (supabase.from('gobernanza_entrevistas') as any)
+        .select('id, titulo, created_at, tipo_sesion, resumen, transcripcion, duracion_segundos')
+        .eq('client_id', input.client.id)
+        .order('created_at', { ascending: true });
+
+      if (Array.isArray(interviews) && interviews.length > 0) {
+        sessionsCount = sessionsCount ?? interviews.length;
+        const withContent = interviews.filter(
+          (row: any) =>
+            (typeof row.transcripcion === 'string' && row.transcripcion.trim().length > 20) ||
+            (typeof row.resumen === 'string' && row.resumen.trim().length > 10)
+        );
+        if (withContent.length > 0) {
+          const perSessionBudget = Math.max(800, Math.min(3500, Math.floor(25000 / withContent.length)));
+          transcriptsSummary = withContent.map((row: any) => {
+            const rawText = String(row.transcripcion || '').trim();
+            // Sample beginning + middle + end if transcript exceeds per-session budget
+            let excerpt = rawText;
+            if (rawText.length > perSessionBudget) {
+              const partLen = Math.floor(perSessionBudget / 3);
+              const midStart = Math.max(partLen, Math.floor(rawText.length / 2 - partLen / 2));
+              excerpt = `${rawText.slice(0, partLen)} [...] ${rawText.slice(midStart, midStart + partLen)} [...] ${rawText.slice(-partLen)}`;
+            }
+            return {
+              title: String(row.titulo || 'Sesión grabada'),
+              date: row.created_at ? new Date(row.created_at).toLocaleDateString('es-AR') : '',
+              type: row.tipo_sesion ? String(row.tipo_sesion) : undefined,
+              summary: row.resumen ? String(row.resumen).slice(0, 600) : undefined,
+              excerpt,
+            };
+          });
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  // 3. Hydrate OMV text if not passed
+  let omvText = input.omvText;
+  if (!omvText && input.client.id) {
+    try {
+      const omvRaw = localStorage.getItem(`gs_omv_revisions_${input.client.id}`);
+      if (omvRaw) {
+        const revs = JSON.parse(omvRaw);
+        if (Array.isArray(revs) && revs.length > 0) {
+          const latest = revs[revs.length - 1];
+          omvText = latest?.declaration || latest?.text || '';
+        }
+      }
+    } catch {
+      // ignore
     }
   }
 
@@ -1404,7 +1527,11 @@ export async function exportGsOfficialExecutivePdf(input: ExecutivePdfInput): Pr
   const enrichedInput: ExecutivePdfInput = {
     ...input,
     projectCode,
+    omvText,
+    sessionsCount,
+    diagnosticAnswers: quantMap,
     qualitativeAnswers: qualMap,
+    transcriptsSummary,
   };
 
   const narrative = await generateOrFetchExecutiveNarrative(enrichedInput);

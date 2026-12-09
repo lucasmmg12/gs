@@ -2,15 +2,17 @@ import React, { useState } from 'react';
 import { 
  ArrowLeft, Printer, ShieldAlert, CheckCircle2, 
  TrendingUp, AlertOctagon, FileText, 
- Activity, Award
+ Activity, Award, Loader2
 } from 'lucide-react';
 import type { FullDiagnosticResults } from '../../lib/diagnosticEngine';
 import type { Client } from '../../data/mockData';
 import { INITIAL_RISKS } from '../../data/masterPlanData';
+import { exportGsOfficialExecutivePdf } from '../../lib/gsExecutivePdfGenerator';
 
 interface StrategicMatricesViewProps {
  client: Client;
  results: FullDiagnosticResults;
+ diagnosticAnswers?: Record<number, string>;
  onBackToQuestions: () => void;
 }
 
@@ -19,10 +21,37 @@ type ActiveTab = 'overview' | 'foda_tows' | 'pestel_porter' | 'risks' | 'full_re
 export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  client,
  results,
+ diagnosticAnswers,
  onBackToQuestions
 }) => {
  const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
  const [riskSubTab, setRiskSubTab] = useState<'master_plan_risks' | 'session_risks'>('master_plan_risks');
+ const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
+ const [pdfError, setPdfError] = useState<string | null>(null);
+
+ const handleExportExecutivePdf = async () => {
+ if (isGeneratingPdf) return;
+ setIsGeneratingPdf(true);
+ setPdfError(null);
+ try {
+ await exportGsOfficialExecutivePdf({
+ client: {
+ id: client.id,
+ name: client.name,
+ industry: client.industry,
+ client_lead_name: (client as any).client_lead_name || (client as any).contactName,
+ logo_url: (client as any).logo_url,
+ },
+ results,
+ diagnosticAnswers,
+ });
+ } catch (err: any) {
+ console.error('[StrategicMatricesView] Error generando Informe Ejecutivo GS:', err);
+ setPdfError(err?.message || 'No se pudo generar el Informe Ejecutivo GS. Intentá nuevamente.');
+ } finally {
+ setIsGeneratingPdf(false);
+ }
+ };
 
  return (
  <div className="space-y-6 max-w-7xl mx-auto animate-in fade-in duration-300">
@@ -55,11 +84,17 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  <div className="flex items-center gap-2.5">
  <button
  type="button"
- onClick={() => window.print()}
- className="px-4 py-2.5 bg-white border-2 border-zinc-900 hover:bg-zinc-100 text-zinc-900 rounded-xl text-xs font-bold font-display flex items-center gap-2 shadow-xs transition-colors"
+ onClick={handleExportExecutivePdf}
+ disabled={isGeneratingPdf}
+ className="px-4 py-2.5 bg-white border-2 border-zinc-900 hover:bg-zinc-100 disabled:opacity-60 disabled:cursor-wait text-zinc-900 rounded-xl text-xs font-bold font-display flex items-center gap-2 shadow-xs transition-colors"
+ title="Genera el Informe Ejecutivo Oficial de Diagnóstico Estratégico GS (PDF A4) con las transcripciones y respuestas del diagnóstico"
  >
+ {isGeneratingPdf ? (
+ <Loader2 className="w-4 h-4 text-[#0D9488] animate-spin" />
+ ) : (
  <Printer className="w-4 h-4 text-[#0D9488]" />
- Imprimir Informe
+ )}
+ {isGeneratingPdf ? 'Generando Informe GS...' : 'Imprimir Informe'}
  </button>
  <button
  type="button"
@@ -71,6 +106,12 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  </button>
  </div>
  </div>
+ {pdfError && (
+ <div className="px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium flex items-center justify-between">
+ <span>{pdfError}</span>
+ <button type="button" onClick={() => setPdfError(null)} className="text-red-500 hover:text-red-700 font-bold ml-4">Cerrar</button>
+ </div>
+ )}
 
  {/* Navegación por Pestañas */}
  <div className="flex items-center gap-2 border-b-2 border-zinc-200 pb-2 overflow-x-auto text-xs font-bold font-display ">
@@ -711,11 +752,22 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  Empresa: <strong className="text-zinc-950 font-bold ">{client.name}</strong> • Industria: {client.industry} • Fecha: {new Date().toLocaleDateString('es-AR')}
  </p>
  </div>
- <div className="text-right">
+ <div className="text-right flex flex-col items-end gap-2">
+ <div>
  <span className="font-display text-xs font-bold text-zinc-400 block ">Dictamen Oficial</span>
  <span className="inline-block px-3 py-1 rounded-lg text-xs font-bold font-display mt-1 bg-[#17324D] text-white border border-zinc-700">
  {results.maturityStatus.label}
  </span>
+ </div>
+ <button
+ type="button"
+ onClick={handleExportExecutivePdf}
+ disabled={isGeneratingPdf}
+ className="px-4 py-2 bg-[#7A1C24] hover:bg-[#5E141B] disabled:opacity-60 text-white rounded-xl text-xs font-bold font-display flex items-center gap-2 shadow-xs transition-colors"
+ >
+ {isGeneratingPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Printer className="w-3.5 h-3.5" />}
+ {isGeneratingPdf ? 'Generando PDF Oficial GS...' : 'Exportar Informe Ejecutivo GS (PDF)'}
+ </button>
  </div>
  </div>
 
