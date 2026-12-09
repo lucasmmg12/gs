@@ -12,9 +12,14 @@ import {
  ChevronUp,
  Volume2,
  Target,
- Play
+ Play,
+ Loader2
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import { DIAGNOSTIC_AREAS } from '../../data/diagnosticQuestions';
+import { loadOrgWorkspaceFromDb } from '../../lib/gsCloudSync';
+import { analyzeMeetingForCheckout } from '../../lib/diagnosticCheckoutEngine';
 
 interface ClientRecordingsHistoryProps {
  clientId: string;
@@ -34,6 +39,7 @@ export default function ClientRecordingsHistory({
  const [filterType, setFilterType] = useState<string>('all');
  const [expandedId, setExpandedId] = useState<string | null>(null);
  const [audioUrlMap, setAudioUrlMap] = useState<Record<string, string>>({});
+ const [exportingPdfId, setExportingPdfId] = useState<string | null>(null);
 
  const fetchRecordings = async () => {
  setLoading(true);
@@ -82,70 +88,443 @@ export default function ClientRecordingsHistory({
  return `${m}m ${s.toString().padStart(2, '0')}s`;
  };
 
- const handleExportPDF = (rec: any) => {
- const doc = new jsPDF();
- const margin = 14;
- let yPos = 22;
+ const handleExportPDF = async (rec: any) => {
+ setExportingPdfId(rec.id);
+ try {
+ const fullTranscript = String(rec.transcripcion || rec.transcripcion_raw || '').trim();
+ const wordCount = fullTranscript ? fullTranscript.split(/\s+/).filter(Boolean).length : 0;
 
- // Header Redline
- doc.setFillColor(220, 38, 38);
- doc.rect(0, 0, 210, 8, 'F');
+ // 1. Gather answered diagnostic questions (from cloud workspace + localStorage + rec.respuestas_cuestionario)
+ const questionLookup = new Map<number, { title: string; areaName: string }>();
+ DIAGNOSTIC_AREAS.forEach((area) => {
+ area.questions.forEach((q) => {
+ questionLookup.set(q.id, { title: q.title, areaName: `${area.number}. ${area.name}` });
+ });
+ });
 
- doc.setFont('helvetica', 'bold');
- doc.setFontSize(16);
- doc.setTextColor(9, 9, 11);
- doc.text(rec.titulo || 'Informe de Grabación de Sesión', margin, yPos);
- yPos += 7;
-
- doc.setFontSize(10);
- doc.setFont('helvetica', 'normal');
- doc.setTextColor(100, 116, 139);
- doc.text(`Cliente: ${clientName} • Tipo: ${(rec.meeting_type || 'diagnóstico').toUpperCase()} • Duración: ${formatDuration(rec.duracion_segundos)} • Fecha: ${new Date(rec.created_at).toLocaleDateString('es-AR')}`, margin, yPos);
- yPos += 12;
-
- if (rec.resumen) {
- doc.setFont('helvetica', 'bold');
- doc.setFontSize(12);
- doc.setTextColor(9, 9, 11);
- doc.text('Resumen Ejecutivo:', margin, yPos);
- yPos += 6;
-
- doc.setFont('helvetica', 'normal');
- doc.setFontSize(10);
- doc.setTextColor(51, 65, 85);
- const split = doc.splitTextToSize(rec.resumen, 180);
- doc.text(split, margin, yPos);
- yPos += split.length * 5 + 10;
+ let qualMap: Record<number, { answer: string; quote?: string; sourceSessionTitle?: string }> = {};
+ try {
+ const localRaw = localStorage.getItem(`gs_qualitative_answers_${clientId}`);
+ if (localRaw) qualMap = { ...qualMap, ...JSON.parse(localRaw) };
+ } catch {
+ // ignore
+ }
+ try {
+ const cloudWs = await loadOrgWorkspaceFromDb(clientId);
+ if (cloudWs?.qualitativeAnswers) {
+ Object.entries(cloudWs.qualitativeAnswers).forEach(([k, v]: [string, any]) => {
+ if (v?.answer) {
+ qualMap[Number(k)] = {
+ answer: v.answer,
+ quote: v.quote,
+ sourceSessionTitle: v.sourceSessionTitle,
+ };
+ }
+ });
+ }
+ } catch {
+ // ignore
  }
 
- if (Array.isArray(rec.respuestas_cuestionario) && rec.respuestas_cuestionario.length > 0) {
- doc.setFont('helvetica', 'bold');
- doc.setFontSize(12);
- doc.setTextColor(9, 9, 11);
- doc.text('Respuestas Validadas en Check out:', margin, yPos);
- yPos += 7;
+ // 2. Generate/enrich executive summary, insights, topics & commitments if missing
+ let executiveSummary = String(rec.resumen || '').trim();
+ let insightsList: string[] = [];
+ let topicsList: { title: string; points: string[] }[] = [];
+ let commitmentsList: { responsible: string; task: string; deadline: string }[] = [];
+ let methodologicalReflection = '';
 
- rec.respuestas_cuestionario.forEach((ans: any, idx: number) => {
- if (yPos > 260) {
- doc.addPage();
- yPos = 20;
+ if (fullTranscript && (!executiveSummary || executiveSummary.length < 40)) {
+ try {
+ const analysis = await analyzeMeetingForCheckout({
+ sessionId: rec.id,
+ clientId,
+ clientName,
+ meetingTitle: rec.titulo || `Sesión — ${clientName}`,
+ durationSeconds: rec.duracion_segundos || 1800,
+ transcript: fullTranscript.slice(0, 26000),
+ });
+ if (analysis?.minute) {
+ executiveSummary = analysis.minute.executiveSummary || executiveSummary;
+ topicsList = (analysis.minute.topicsDiscussed || []).map((t) => ({
+ title: t.title,
+ points: t.points || [],
+ }));
+ commitmentsList = (analysis.minute.commitments || []).map((c) => ({
+ responsible: c.responsible,
+ task: c.task,
+ deadline: c.deadline,
+ }));
+ methodologicalReflection = analysis.minute.methodologicalReflection || '';
+ insightsList = (analysis.minute.agreements || []).slice(0, 8);
  }
+ if (Array.isArray(analysis?.suggestions) && analysis.suggestions.length > 0) {
+ analysis.suggestions.forEach((d) => {
+ const qId = d.questionId;
+ const ansText = d.reason || (d as any).quote || (d as any).suggestedLabel || '';
+ if (qId && ansText && !qualMap[qId]) {
+ qualMap[qId] = {
+ answer: ansText,
+ quote: (d as any).quote || ansText,
+ sourceSessionTitle: rec.titulo,
+ };
+ }
+ });
+ }
+ } catch (aiErr) {
+ console.warn('[ClientRecordingsHistory] AI enrichment fallback:', aiErr);
+ }
+ }
+
+ // Build matched questions rows (prioritizing those tied to this session, else all client answers)
+ const allQualEntries = Object.entries(qualMap)
+ .map(([k, v]) => ({ qId: Number(k), ...v }))
+ .filter((e) => e.answer && e.answer.trim().length > 0)
+ .sort((a, b) => a.qId - b.qId);
+
+ const sessionTitleLower = String(rec.titulo || '').toLowerCase();
+ const sessionSpecific = allQualEntries.filter(
+ (e) => e.sourceSessionTitle && sessionTitleLower && e.sourceSessionTitle.toLowerCase().includes(sessionTitleLower.slice(0, 12))
+ );
+ const displayedQuestions = sessionSpecific.length > 0 ? sessionSpecific : allQualEntries;
+
+ if (!executiveSummary) {
+ executiveSummary = fullTranscript
+ ? `Sesión de trabajo con ${clientName} (${formatDuration(rec.duracion_segundos)}, ${wordCount.toLocaleString('es-AR')} palabras transcritas). El registro completo de la conversación y las respuestas del Diagnóstico 360° consolidadas se detallan en las secciones siguientes.`
+ : `Sesión registrada para ${clientName} sin transcripción cargada aún.`;
+ }
+
+ if (insightsList.length === 0) {
+ const topAreas = Array.from(
+ new Set(
+ displayedQuestions
+ .map((q) => questionLookup.get(q.qId)?.areaName)
+ .filter(Boolean) as string[]
+ )
+ ).slice(0, 5);
+ insightsList = [
+ `Cobertura relevada: ${displayedQuestions.length} preguntas del Diagnóstico 360° documentadas con evidencia.`,
+ topAreas.length > 0
+ ? `Áreas organizacionales con mayor foco en el relevamiento: ${topAreas.join(', ')}.`
+ : `Tipo de encuentro: ${(rec.meeting_type || 'Diagnóstico 360°').toUpperCase()} (${formatDuration(rec.duracion_segundos)}).`,
+ wordCount > 0
+ ? `Volumen de conversación analizado: ${wordCount.toLocaleString('es-AR')} palabras (${fullTranscript.length.toLocaleString('es-AR')} caracteres) disponibles íntegramente en la sección de Transcripción Completa.`
+ : 'Sesión pendiente de transcripción de audio.',
+ ];
+ }
+
+ // 3. Build PDF with exact system aesthetic (#17324D navy + #0D9488 teal)
+ const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+ const pageW = doc.internal.pageSize.getWidth();
+ const pageH = doc.internal.pageSize.getHeight();
+ const marginX = 16;
+ const contentW = pageW - marginX * 2;
+
+ const NAVY: [number, number, number] = [23, 50, 77]; // #17324D
+ const TEAL: [number, number, number] = [13, 148, 136]; // #0D9488
+ const TEAL_DARK: [number, number, number] = [15, 118, 110]; // #0F766E
+ const TEXT_MAIN: [number, number, number] = [30, 41, 59];
+ const TEXT_MUTED: [number, number, number] = [100, 116, 139];
+
+ const dateStr = `${new Date(rec.created_at).toLocaleDateString('es-AR')} · ${new Date(rec.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })} hs`;
+ const typeLabel =
+ rec.meeting_type === 'kickoff'
+ ? 'Kickoff / OMV'
+ : rec.meeting_type === 'seguimiento_trimestral'
+ ? 'Seguimiento Trimestral'
+ : 'Diagnóstico 360°';
+
+ // Header Banner (#17324D + #0D9488 stripe)
+ doc.setFillColor(...NAVY);
+ doc.rect(0, 0, pageW, 32, 'F');
+ doc.setFillColor(...TEAL);
+ doc.rect(0, 32, pageW, 1.5, 'F');
+
  doc.setFont('helvetica', 'bold');
- doc.setFontSize(10);
- doc.setTextColor(9, 9, 11);
- doc.text(`Respuesta #${idx + 1}:`, margin, yPos);
- yPos += 5;
+ doc.setFontSize(8.5);
+ doc.setTextColor(94, 234, 212);
+ doc.text('ESTUDIO GS CONSULTORA · INFORME DE SESIÓN, INSIGHTS Y TRANSCRIPCIÓN', marginX, 12);
+
+ doc.setFont('helvetica', 'bold');
+ doc.setFontSize(15);
+ doc.setTextColor(255, 255, 255);
+ const titleLines = doc.splitTextToSize(rec.titulo || `Sesión — ${clientName}`, contentW);
+ doc.text(titleLines[0], marginX, 22);
 
  doc.setFont('helvetica', 'normal');
  doc.setFontSize(9);
- doc.setTextColor(71, 85, 105);
- const aLines = doc.splitTextToSize(String(ans), 175);
- doc.text(aLines, margin + 4, yPos);
- yPos += aLines.length * 5 + 6;
+ doc.setTextColor(203, 213, 225);
+ doc.text(`Empresa Cliente: ${clientName}`, marginX, 28.5);
+
+ // Metadata strip (#F0FDFA)
+ let y = 40;
+ doc.setFillColor(240, 253, 250);
+ doc.setDrawColor(153, 246, 228);
+ doc.setLineWidth(0.3);
+ doc.roundedRect(marginX, y, contentW, 16, 2, 2, 'FD');
+
+ const colW = contentW / 4;
+ const metaItems = [
+ ['TIPO DE SESIÓN', typeLabel],
+ ['FECHA Y HORA', dateStr],
+ ['DURACIÓN', formatDuration(rec.duracion_segundos)],
+ ['TRANSCRIPCIÓN', wordCount > 0 ? `${wordCount.toLocaleString('es-AR')} palabras` : 'Sin texto'],
+ ];
+ metaItems.forEach(([k, v], i) => {
+ const x = marginX + i * colW + 4;
+ doc.setFont('helvetica', 'bold');
+ doc.setFontSize(7);
+ doc.setTextColor(...TEAL_DARK);
+ doc.text(k, x, y + 6);
+ doc.setFont('helvetica', 'bold');
+ doc.setFontSize(8.5);
+ doc.setTextColor(...NAVY);
+ doc.text(v, x, y + 12.2);
+ });
+
+ y += 23;
+
+ const ensureSpace = (neededMm: number) => {
+ if (y + neededMm > pageH - 22) {
+ doc.addPage();
+ y = 20;
+ }
+ };
+
+ const addSectionHeading = (num: string, title: string) => {
+ ensureSpace(14);
+ doc.setFont('helvetica', 'bold');
+ doc.setFontSize(11);
+ doc.setTextColor(...NAVY);
+ doc.text(`${num}. ${title}`, marginX, y);
+ y += 2;
+ doc.setDrawColor(...TEAL);
+ doc.setLineWidth(0.5);
+ doc.line(marginX, y, marginX + 55, y);
+ y += 5.5;
+ };
+
+ // SECTION 1: Executive Summary & Insights
+ addSectionHeading('1', 'Síntesis Explicativa e Insights de la Charla');
+
+ doc.setFont('helvetica', 'normal');
+ doc.setFontSize(9.5);
+ doc.setTextColor(...TEXT_MAIN);
+ const sumLines = doc.splitTextToSize(executiveSummary, contentW);
+ sumLines.forEach((line: string) => {
+ ensureSpace(5);
+ doc.text(line, marginX, y);
+ y += 4.6;
+ });
+ y += 3;
+
+ if (insightsList.length > 0) {
+ ensureSpace(16);
+ doc.setFillColor(237, 243, 248);
+ doc.setDrawColor(203, 213, 225);
+ doc.setLineWidth(0.25);
+
+ const insightBlocks = insightsList.map((ins) => doc.splitTextToSize(`•  ${ins}`, contentW - 8));
+ const totalInsightLines = insightBlocks.reduce((acc, b) => acc + b.length, 0);
+ const boxH = totalInsightLines * 4.4 + 11;
+ ensureSpace(boxH + 4);
+ doc.roundedRect(marginX, y, contentW, boxH, 2, 2, 'FD');
+
+ doc.setFont('helvetica', 'bold');
+ doc.setFontSize(8.5);
+ doc.setTextColor(...NAVY);
+ doc.text('INSIGHTS Y CLAVES ESTRATÉGICAS DE LA CONVERSACIÓN', marginX + 4, y + 5.5);
+
+ let iy = y + 10.5;
+ doc.setFont('helvetica', 'normal');
+ doc.setFontSize(8.8);
+ doc.setTextColor(...TEXT_MAIN);
+ insightBlocks.forEach((lines) => {
+ lines.forEach((ln: string) => {
+ doc.text(ln, marginX + 4, iy);
+ iy += 4.4;
+ });
+ });
+ y += boxH + 6;
+ }
+
+ if (topicsList.length > 0) {
+ ensureSpace(14);
+ doc.setFont('helvetica', 'bold');
+ doc.setFontSize(9.5);
+ doc.setTextColor(...TEAL_DARK);
+ doc.text('Temas Desarrollados en Sesión:', marginX, y);
+ y += 5;
+ topicsList.forEach((t) => {
+ ensureSpace(10);
+ doc.setFont('helvetica', 'bold');
+ doc.setFontSize(9);
+ doc.setTextColor(...NAVY);
+ doc.text(t.title, marginX + 2, y);
+ y += 4.5;
+ doc.setFont('helvetica', 'normal');
+ doc.setFontSize(8.6);
+ doc.setTextColor(...TEXT_MAIN);
+ (t.points || []).forEach((pt) => {
+ const ptLines = doc.splitTextToSize(`–  ${pt.replace(/\*\*/g, '')}`, contentW - 6);
+ ptLines.forEach((ln: string) => {
+ ensureSpace(4.5);
+ doc.text(ln, marginX + 4, y);
+ y += 4.2;
+ });
+ });
+ y += 2;
  });
  }
 
- doc.save(`Grabacion_${clientName.replace(/\s+/g, '_')}_${rec.id.substring(0, 6)}.pdf`);
+ if (commitmentsList.length > 0) {
+ ensureSpace(22);
+ autoTable(doc, {
+ startY: y,
+ margin: { left: marginX, right: marginX },
+ theme: 'grid',
+ head: [['Responsable', 'Compromiso / Próximo Paso', 'Plazo']],
+ body: commitmentsList.map((c) => [c.responsible, c.task, c.deadline]),
+ styles: { font: 'helvetica', fontSize: 8.3, cellPadding: 2.5, textColor: TEXT_MAIN },
+ headStyles: { fillColor: NAVY, textColor: [255, 255, 255], fontStyle: 'bold' },
+ alternateRowStyles: { fillColor: [248, 250, 252] },
+ });
+ y = ((doc as any).lastAutoTable?.finalY || y + 20) + 6;
+ }
+
+ if (methodologicalReflection) {
+ const refLines = doc.splitTextToSize(`Lectura Metodológica GS: ${methodologicalReflection}`, contentW - 8);
+ const refH = refLines.length * 4.4 + 6;
+ ensureSpace(refH + 4);
+ doc.setFillColor(240, 253, 250);
+ doc.setDrawColor(...TEAL);
+ doc.setLineWidth(0.3);
+ doc.roundedRect(marginX, y, contentW, refH, 2, 2, 'FD');
+ doc.setFont('helvetica', 'italic');
+ doc.setFontSize(8.8);
+ doc.setTextColor(...NAVY);
+ doc.text(refLines, marginX + 4, y + 4.8);
+ y += refH + 7;
+ }
+
+ // SECTION 2: Diagnostic 360 Questions Filled
+ addSectionHeading(
+ '2',
+ `Preguntas del Diagnóstico 360° Respondidas (${displayedQuestions.length})`
+ );
+
+ if (displayedQuestions.length > 0) {
+ autoTable(doc, {
+ startY: y,
+ margin: { left: marginX, right: marginX },
+ theme: 'grid',
+ head: [['#', 'Área / Pregunta Relevada', 'Respuesta y Evidencia Registrada']],
+ body: displayedQuestions.map((item) => {
+ const meta = questionLookup.get(item.qId);
+ const qLabel = meta ? `[${meta.areaName}]\n${meta.title}` : `Pregunta #${item.qId}`;
+ const ansBody = item.quote && item.quote !== item.answer
+ ? `${item.answer}\nCita: "${item.quote}"`
+ : item.answer;
+ return [`P${item.qId}`, qLabel, ansBody];
+ }),
+ styles: {
+ font: 'helvetica',
+ fontSize: 8,
+ cellPadding: 2.4,
+ textColor: TEXT_MAIN,
+ valign: 'top',
+ overflow: 'linebreak',
+ },
+ headStyles: { fillColor: NAVY, textColor: [255, 255, 255], fontStyle: 'bold' },
+ alternateRowStyles: { fillColor: [248, 250, 252] },
+ columnStyles: {
+ 0: { cellWidth: 12, fontStyle: 'bold', textColor: TEAL_DARK, halign: 'center' },
+ 1: { cellWidth: 68, fontStyle: 'bold', textColor: NAVY },
+ 2: { cellWidth: contentW - 80 },
+ },
+ });
+ y = ((doc as any).lastAutoTable?.finalY || y + 25) + 8;
+ } else if (Array.isArray(rec.respuestas_cuestionario) && rec.respuestas_cuestionario.length > 0) {
+ autoTable(doc, {
+ startY: y,
+ margin: { left: marginX, right: marginX },
+ theme: 'grid',
+ head: [['#', 'Respuesta Validada en Check-Out']],
+ body: rec.respuestas_cuestionario.map((ans: any, idx: number) => [`#${idx + 1}`, String(ans)]),
+ styles: { font: 'helvetica', fontSize: 8.2, cellPadding: 2.5, textColor: TEXT_MAIN },
+ headStyles: { fillColor: NAVY, textColor: [255, 255, 255], fontStyle: 'bold' },
+ columnStyles: { 0: { cellWidth: 14, halign: 'center', fontStyle: 'bold' } },
+ });
+ y = ((doc as any).lastAutoTable?.finalY || y + 25) + 8;
+ } else {
+ doc.setFont('helvetica', 'italic');
+ doc.setFontSize(8.8);
+ doc.setTextColor(...TEXT_MUTED);
+ doc.text('Aún no hay preguntas del Diagnóstico 360° vinculadas a esta sesión.', marginX, y);
+ y += 8;
+ }
+
+ // SECTION 3: Complete Transcript
+ doc.addPage();
+ y = 20;
+ addSectionHeading(
+ '3',
+ `Transcripción Completa de la Reunión (${wordCount.toLocaleString('es-AR')} palabras)`
+ );
+
+ if (fullTranscript) {
+ doc.setFont('helvetica', 'normal');
+ doc.setFontSize(8.8);
+ doc.setTextColor(...TEXT_MAIN);
+ const paragraphs = fullTranscript.split(/\n+/).filter((p) => p.trim().length > 0);
+ for (const para of paragraphs) {
+ const lines = doc.splitTextToSize(para.trim(), contentW);
+ for (const line of lines) {
+ if (y > pageH - 22) {
+ doc.addPage();
+ y = 20;
+ }
+ doc.text(line, marginX, y);
+ y += 4.3;
+ }
+ y += 2.2;
+ }
+ } else {
+ doc.setFont('helvetica', 'italic');
+ doc.setFontSize(9);
+ doc.setTextColor(...TEXT_MUTED);
+ doc.text('No se encontró texto transcrito para esta grabación.', marginX, y);
+ }
+
+ // Institutional Footer on EVERY page + "Powered by Grow Labs"
+ const totalPages = doc.getNumberOfPages();
+ for (let p = 1; p <= totalPages; p++) {
+ doc.setPage(p);
+ doc.setDrawColor(226, 232, 240);
+ doc.setLineWidth(0.25);
+ doc.line(marginX, pageH - 14, pageW - marginX, pageH - 14);
+
+ doc.setFont('helvetica', 'normal');
+ doc.setFontSize(7.5);
+ doc.setTextColor(...TEXT_MUTED);
+ doc.text(`${clientName} · ${(rec.titulo || 'Sesión').slice(0, 48)}`, marginX, pageH - 9);
+
+ doc.setFont('helvetica', 'normal');
+ doc.setFontSize(7.5);
+ doc.setTextColor(...TEXT_MUTED);
+ doc.text(`Página ${p} de ${totalPages}`, pageW / 2, pageH - 9, { align: 'center' });
+
+ doc.setFont('helvetica', 'bold');
+ doc.setFontSize(7.5);
+ doc.setTextColor(...TEAL);
+ doc.text('Powered by Grow Labs', pageW - marginX, pageH - 9, { align: 'right' });
+ }
+
+ const slugClient = clientName.trim().replace(/[^a-zA-Z0-9ÁÉÍÓÚáéíóúÑñ]+/g, '_');
+ const slugTitle = (rec.titulo || 'Sesion').trim().replace(/[^a-zA-Z0-9ÁÉÍÓÚáéíóúÑñ]+/g, '_').slice(0, 32);
+ doc.save(`${slugClient}_${slugTitle}_Informe_Completo.pdf`);
+ } finally {
+ setExportingPdfId(null);
+ }
  };
 
  const filtered = recordings.filter(r => {
@@ -315,11 +694,17 @@ export default function ClientRecordingsHistory({
  </button>
 
  <button
+ disabled={exportingPdfId === rec.id}
  onClick={() => handleExportPDF(rec)}
- className="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-[11px] inline-flex items-center gap-1 cursor-pointer"
- title="Descargar entregable en PDF"
+ className="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+ title="Descargar informe completo en PDF (insights, preguntas y transcripción)"
  >
- <Download className="w-3 h-3 text-slate-500" /> PDF
+ {exportingPdfId === rec.id ? (
+ <Loader2 className="w-3 h-3 animate-spin text-[#0D9488]" />
+ ) : (
+ <Download className="w-3 h-3 text-slate-500" />
+ )}
+ {exportingPdfId === rec.id ? 'Generando...' : 'PDF'}
  </button>
 
  <button
