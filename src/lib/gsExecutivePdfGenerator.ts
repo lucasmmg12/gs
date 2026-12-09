@@ -1401,6 +1401,19 @@ export function buildGsExecutiveReportHtml(input: ExecutivePdfInput, narrative: 
  * and opens a crisp A4 print/save-to-PDF preview window.
  */
 export async function exportGsOfficialExecutivePdf(input: ExecutivePdfInput): Promise<void> {
+  // Open preview window synchronously inside the user click gesture so Chrome never blocks it after async AI calls
+  let previewWin: Window | null = null;
+  try {
+    previewWin = window.open('', '_blank', 'width=1060,height=860');
+    if (previewWin) {
+      previewWin.document.open();
+      previewWin.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"/><title>Generando Informe Ejecutivo GS — ${esc(input.client.name)}</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:Inter,system-ui,sans-serif;background:#F8FAFC;color:#17324D}.card{background:#fff;border:1px solid #E2E8F0;border-top:4px solid #7A1C24;border-radius:14px;padding:32px 36px;max-width:440px;text-align:center;box-shadow:0 12px 30px rgba(15,23,42,.08)}.spin{width:34px;height:34px;border:3px solid #E2E8F0;border-top-color:#7A1C24;border-radius:50%;animation:s .8s linear infinite;margin:0 auto 16px}@keyframes s{to{transform:rotate(360deg)}}h2{margin:0 0 8px;font-size:17px}p{margin:0;font-size:13px;color:#64748B;line-height:1.5}</style></head><body><div class="card"><div class="spin"></div><h2>Generando Informe Ejecutivo GS</h2><p>Consolidando respuestas del Diagnóstico 360° y transcripciones de <strong>${esc(input.client.name)}</strong>… Esto demora unos segundos.</p></div></body></html>`);
+      previewWin.document.close();
+    }
+  } catch {
+    previewWin = null;
+  }
+
   // 1. Hydrate quantitative & qualitative diagnostic answers from input / localStorage / Supabase
   let quantMap: Record<number, string> = { ...(input.diagnosticAnswers || {}) };
   let qualMap: Record<number, { answer: string; quote?: string; sourceSessionTitle?: string }> = {
@@ -1465,7 +1478,7 @@ export async function exportGsOfficialExecutivePdf(input: ExecutivePdfInput): Pr
   if (transcriptsSummary.length === 0 && input.client.id) {
     try {
       const { data: interviews } = await (supabase.from('gobernanza_entrevistas') as any)
-        .select('id, titulo, created_at, tipo_sesion, resumen, transcripcion, duracion_segundos')
+        .select('id, titulo, created_at, meeting_type, resumen, transcripcion, duracion_segundos')
         .eq('client_id', input.client.id)
         .order('created_at', { ascending: true });
 
@@ -1490,7 +1503,7 @@ export async function exportGsOfficialExecutivePdf(input: ExecutivePdfInput): Pr
             return {
               title: String(row.titulo || 'Sesión grabada'),
               date: row.created_at ? new Date(row.created_at).toLocaleDateString('es-AR') : '',
-              type: row.tipo_sesion ? String(row.tipo_sesion) : undefined,
+              type: row.meeting_type ? String(row.meeting_type) : undefined,
               summary: row.resumen ? String(row.resumen).slice(0, 600) : undefined,
               excerpt,
             };
@@ -1537,7 +1550,7 @@ export async function exportGsOfficialExecutivePdf(input: ExecutivePdfInput): Pr
   const narrative = await generateOrFetchExecutiveNarrative(enrichedInput);
   const html = buildGsExecutiveReportHtml(enrichedInput, narrative);
 
-  const win = window.open('', '_blank', 'width=1024,height=860');
+  const win = previewWin && !previewWin.closed ? previewWin : window.open('', '_blank', 'width=1060,height=860');
   if (!win) {
     // Fallback: download HTML if popups are blocked
     const blob = new Blob([html], { type: 'text/html;charset=utf-8' });

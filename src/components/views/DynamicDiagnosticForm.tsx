@@ -76,6 +76,7 @@ export const DynamicDiagnosticForm: React.FC<DynamicDiagnosticFormProps> = ({
     >({});
     const [areaKpiValues, setAreaKpiValues] = useState<Record<string, string>>({});
     const [dbSyncStatus, setDbSyncStatus] = useState<'synced' | 'saving'>('synced');
+    const [exportingExecPdf, setExportingExecPdf] = useState(false);
     const [exportingDocx360, setExportingDocx360] = useState(false);
     const [exportingOmv, setExportingOmv] = useState<'docx' | 'pdf' | null>(null);
     const [exportMenuOpen, setExportMenuOpen] = useState(false);
@@ -285,12 +286,12 @@ export const DynamicDiagnosticForm: React.FC<DynamicDiagnosticFormProps> = ({
                                 className="px-3.5 py-1.5 bg-white hover:bg-slate-50 text-[#17324D] rounded-full text-xs font-semibold flex items-center gap-1.5 border border-slate-200 shadow-2xs transition-colors cursor-pointer"
                                 title="Exportar informes y planillas del Diagnóstico 360°"
                             >
-                                {exportingDocx360 || exportingOmv !== null ? (
+                                {exportingExecPdf || exportingDocx360 || exportingOmv !== null ? (
                                     <Loader2 className="w-3.5 h-3.5 text-[#0D9488] animate-spin" />
                                 ) : (
                                     <Download className="w-3.5 h-3.5 text-[#0D9488]" />
                                 )}
-                                <span>{exportingDocx360 || exportingOmv !== null ? 'Exportando...' : 'Exportar'}</span>
+                                <span>{exportingExecPdf || exportingDocx360 || exportingOmv !== null ? 'Exportando...' : 'Exportar'}</span>
                                 <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform ${exportMenuOpen ? 'rotate-180' : ''}`} />
                             </button>
 
@@ -298,11 +299,17 @@ export const DynamicDiagnosticForm: React.FC<DynamicDiagnosticFormProps> = ({
                                 <div className="absolute right-0 mt-1.5 w-60 bg-white rounded-xl border border-slate-200 shadow-lg py-1.5 z-50">
                                     <button
                                         type="button"
-                                        onClick={() => {
+                                        disabled={exportingExecPdf}
+                                        onClick={async () => {
                                             setExportMenuOpen(false);
-                                            exportDiagnostic360ExecutiveReport(client, diagnosticResults, auditConsultants);
+                                            setExportingExecPdf(true);
+                                            try {
+                                                await exportDiagnostic360ExecutiveReport(client, diagnosticResults, auditConsultants, answers);
+                                            } finally {
+                                                setExportingExecPdf(false);
+                                            }
                                         }}
-                                        className="w-full px-3.5 py-2 text-left text-xs font-semibold text-[#17324D] hover:bg-slate-50 flex items-center gap-2.5 transition-colors cursor-pointer"
+                                        className="w-full px-3.5 py-2 text-left text-xs font-semibold text-[#17324D] hover:bg-slate-50 flex items-center gap-2.5 transition-colors cursor-pointer disabled:opacity-50"
                                     >
                                         <Download className="w-3.5 h-3.5 text-[#0D9488] shrink-0" />
                                         <div>

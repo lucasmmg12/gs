@@ -247,25 +247,27 @@ export function generatePdfReport(options: PdfReportOptions): void {
  * Genera el Informe Ejecutivo Oficial de Diagnóstico Estratégico 360° (Estándar GS Consultora 12 Bloques + 7 Gráficos SVG Vectoriales).
  */
 export function exportDiagnostic360ExecutiveReport(
-  client: { name: string; rubro?: string; industry?: string; location?: string; id?: string; client_lead_name?: string },
+  client: { name: string; rubro?: string; industry?: string; location?: string; id?: string; client_lead_name?: string; logo_url?: string },
   results: FullDiagnosticResults,
-  audit?: { leaderConsultant?: string; editorConsultant?: string; approvedBy?: string; approvedAt?: string; notes?: string }
-): void {
+  audit?: { leaderConsultant?: string; editorConsultant?: string; approvedBy?: string; approvedAt?: string; notes?: string },
+  diagnosticAnswers?: Record<number, string>
+): Promise<void> {
   const consultants = [audit?.leaderConsultant, audit?.editorConsultant]
     .filter(Boolean)
     .join(' · ') || 'GS Consultora — Equipo Consultor Senior';
 
-  void exportGsOfficialExecutivePdf({
+  return exportGsOfficialExecutivePdf({
     client: {
       id: client.id,
       name: client.name,
       industry: client.industry || client.rubro || 'PyME',
       client_lead_name: client.client_lead_name,
+      logo_url: client.logo_url,
     },
     consultants,
     results,
+    diagnosticAnswers,
   });
-  return;
 
   // Legacy jsPDF fallback retained below only for reference
   const doc = new jsPDF({
