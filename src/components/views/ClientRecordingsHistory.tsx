@@ -242,7 +242,7 @@ export default function ClientRecordingsHistory({
  doc.setFont('helvetica', 'bold');
  doc.setFontSize(8.5);
  doc.setTextColor(94, 234, 212);
- doc.text('ESTUDIO GS CONSULTORA · INFORME DE SESIÓN, INSIGHTS Y TRANSCRIPCIÓN', marginX, 12);
+ doc.text('ESTUDIO GS CONSULTORA · INFORME DE SESIÓN, INSIGHTS Y DIAGNÓSTICO 360°', marginX, 12);
 
  doc.setFont('helvetica', 'bold');
  doc.setFontSize(15);
@@ -463,38 +463,6 @@ export default function ClientRecordingsHistory({
  y += 8;
  }
 
- // SECTION 3: Complete Transcript
- doc.addPage();
- y = 20;
- addSectionHeading(
- '3',
- `Transcripción Completa de la Reunión (${wordCount.toLocaleString('es-AR')} palabras)`
- );
-
- if (fullTranscript) {
- doc.setFont('helvetica', 'normal');
- doc.setFontSize(8.8);
- doc.setTextColor(...TEXT_MAIN);
- const paragraphs = fullTranscript.split(/\n+/).filter((p) => p.trim().length > 0);
- for (const para of paragraphs) {
- const lines = doc.splitTextToSize(para.trim(), contentW);
- for (const line of lines) {
- if (y > pageH - 22) {
- doc.addPage();
- y = 20;
- }
- doc.text(line, marginX, y);
- y += 4.3;
- }
- y += 2.2;
- }
- } else {
- doc.setFont('helvetica', 'italic');
- doc.setFontSize(9);
- doc.setTextColor(...TEXT_MUTED);
- doc.text('No se encontró texto transcrito para esta grabación.', marginX, y);
- }
-
  // Institutional Footer on EVERY page + "Powered by Grow Labs"
  const totalPages = doc.getNumberOfPages();
  for (let p = 1; p <= totalPages; p++) {
@@ -521,10 +489,50 @@ export default function ClientRecordingsHistory({
 
  const slugClient = clientName.trim().replace(/[^a-zA-Z0-9ÁÉÍÓÚáéíóúÑñ]+/g, '_');
  const slugTitle = (rec.titulo || 'Sesion').trim().replace(/[^a-zA-Z0-9ÁÉÍÓÚáéíóúÑñ]+/g, '_').slice(0, 32);
- doc.save(`${slugClient}_${slugTitle}_Informe_Completo.pdf`);
+ doc.save(`${slugClient}_${slugTitle}_Insights_y_Respuestas.pdf`);
  } finally {
  setExportingPdfId(null);
  }
+ };
+
+ const handleDownloadTranscriptTxt = (rec: any) => {
+ const fullTranscript = (rec.transcripcion || rec.transcripcion_raw || '').trim();
+ const wordCount = fullTranscript ? fullTranscript.split(/\s+/).filter(Boolean).length : 0;
+ const createdDate = new Date(rec.created_at);
+ const dateStr = `${createdDate.toLocaleDateString('es-AR')} · ${createdDate.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })} hs`;
+ const typeLabel =
+ rec.meeting_type === 'kickoff'
+ ? 'Kickoff / OMV'
+ : rec.meeting_type === 'seguimiento_trimestral'
+ ? 'Seguimiento Trimestral'
+ : 'Diagnóstico 360°';
+
+ const content = [
+ 'ESTUDIO GS CONSULTORA · TRANSCRIPCIÓN COMPLETA DE SESIÓN',
+ '========================================================================',
+ `Empresa Cliente : ${clientName}`,
+ `Sesión          : ${rec.titulo || 'Sesión grabada'}`,
+ `Tipo de Sesión  : ${typeLabel}`,
+ `Fecha y Hora    : ${dateStr}`,
+ `Duración        : ${formatDuration(rec.duracion_segundos)}`,
+ `Extensión       : ${wordCount.toLocaleString('es-AR')} palabras`,
+ '========================================================================',
+ '',
+ fullTranscript || 'No se encontró texto transcrito para esta grabación.',
+ '',
+ '------------------------------------------------------------------------',
+ 'Powered by Grow Labs',
+ ].join('\n');
+
+ const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+ const url = URL.createObjectURL(blob);
+ const a = document.createElement('a');
+ const slugClient = clientName.trim().replace(/[^a-zA-Z0-9ÁÉÍÓÚáéíóúÑñ]+/g, '_');
+ const slugTitle = (rec.titulo || 'Sesion').trim().replace(/[^a-zA-Z0-9ÁÉÍÓÚáéíóúÑñ]+/g, '_').slice(0, 32);
+ a.href = url;
+ a.download = `${slugClient}_${slugTitle}_Transcripcion.txt`;
+ a.click();
+ URL.revokeObjectURL(url);
  };
 
  const filtered = recordings.filter(r => {
@@ -697,14 +705,25 @@ export default function ClientRecordingsHistory({
  disabled={exportingPdfId === rec.id}
  onClick={() => handleExportPDF(rec)}
  className="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
- title="Descargar informe completo en PDF (insights, preguntas y transcripción)"
+ title="Descargar PDF con insights y preguntas del Diagnóstico 360° respondidas"
  >
  {exportingPdfId === rec.id ? (
  <Loader2 className="w-3 h-3 animate-spin text-[#0D9488]" />
  ) : (
- <Download className="w-3 h-3 text-slate-500" />
+ <Download className="w-3 h-3 text-[#0D9488]" />
  )}
  {exportingPdfId === rec.id ? 'Generando...' : 'PDF'}
+ </button>
+
+ <button
+ type="button"
+ disabled={!(rec.transcripcion || rec.transcripcion_raw || '').trim()}
+ onClick={() => handleDownloadTranscriptTxt(rec)}
+ className="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+ title="Descargar transcripción completa en texto plano (.TXT)"
+ >
+ <FileText className="w-3 h-3 text-slate-500" />
+ TXT
  </button>
 
  <button
