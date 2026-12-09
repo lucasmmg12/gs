@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
     CheckCircle2,
     Save,
@@ -9,6 +9,7 @@ import {
     FileText,
     Compass,
     Loader2,
+    ChevronDown,
 } from 'lucide-react';
 import { DIAGNOSTIC_AREAS } from '../../data/diagnosticQuestions';
 import type { ResponseOptionValue } from '../../data/diagnosticQuestions';
@@ -77,6 +78,19 @@ export const DynamicDiagnosticForm: React.FC<DynamicDiagnosticFormProps> = ({
     const [dbSyncStatus, setDbSyncStatus] = useState<'synced' | 'saving'>('synced');
     const [exportingDocx360, setExportingDocx360] = useState(false);
     const [exportingOmv, setExportingOmv] = useState<'docx' | 'pdf' | null>(null);
+    const [exportMenuOpen, setExportMenuOpen] = useState(false);
+    const exportMenuRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        if (!exportMenuOpen) return;
+        const handleClickOutside = (e: MouseEvent) => {
+            if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+                setExportMenuOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, [exportMenuOpen]);
 
     const isDiagnosticClosed = stage === 'diagnostic_closed' || stage === 'master_plan_active';
 
@@ -264,137 +278,181 @@ export const DynamicDiagnosticForm: React.FC<DynamicDiagnosticFormProps> = ({
                             <span className="font-display text-sm font-bold text-[#0F766E]">{diagnosticResults.globalIre}%</span>
                         </div>
 
-                        <button
-                            type="button"
-                            onClick={() => exportDiagnostic360ExecutiveReport(client, diagnosticResults, auditConsultants)}
-                            className="px-3 py-1.5 bg-white hover:bg-slate-50 text-[#17324D] rounded-xl text-xs font-semibold flex items-center gap-1.5 border border-slate-200 transition-colors cursor-pointer"
-                            title="Descargar Informe Ejecutivo de Diagnóstico 360° en PDF"
-                        >
-                            <Download className="w-3.5 h-3.5 text-[#0D9488]" />
-                            Informe PDF
-                        </button>
+                        <div className="relative" ref={exportMenuRef}>
+                            <button
+                                type="button"
+                                onClick={() => setExportMenuOpen((prev) => !prev)}
+                                className="px-3.5 py-1.5 bg-white hover:bg-slate-50 text-[#17324D] rounded-full text-xs font-semibold flex items-center gap-1.5 border border-slate-200 shadow-2xs transition-colors cursor-pointer"
+                                title="Exportar informes y planillas del Diagnóstico 360°"
+                            >
+                                {exportingDocx360 || exportingOmv !== null ? (
+                                    <Loader2 className="w-3.5 h-3.5 text-[#0D9488] animate-spin" />
+                                ) : (
+                                    <Download className="w-3.5 h-3.5 text-[#0D9488]" />
+                                )}
+                                <span>{exportingDocx360 || exportingOmv !== null ? 'Exportando...' : 'Exportar'}</span>
+                                <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform ${exportMenuOpen ? 'rotate-180' : ''}`} />
+                            </button>
 
-                        <button
-                            type="button"
-                            disabled={exportingDocx360}
-                            onClick={async () => {
-                                setExportingDocx360(true);
-                                try {
-                                    const projectCode = localStorage.getItem(`gs_project_code_${client.id}`) || '26-028';
-                                    const omvText = localStorage.getItem(`gs_omv_${client.id}`) || qualitativeMap[1]?.answer || '';
-                                    await exportOfficialDiagnostic360Docx({
-                                        client: {
-                                            name: client.name,
-                                            rubro: (client as any).industry || (client as any).rubro || 'PyME',
-                                            location: (client as any).location || 'Argentina',
-                                        },
-                                        projectCode,
-                                        consultantName: auditConsultants?.leaderConsultant || 'Equipo Consultora GS',
-                                        reviewerName: auditConsultants?.approvedBy || auditConsultants?.editorConsultant || 'Dirección Metodológica GS',
-                                        omvText,
-                                        answers,
-                                        qualitativeMap,
-                                        areaKpiValues,
-                                        results: diagnosticResults,
-                                    });
-                                } finally {
-                                    setExportingDocx360(false);
-                                }
-                            }}
-                            className="px-3 py-1.5 bg-white hover:bg-slate-50 text-[#1F3A5F] rounded-xl text-xs font-semibold flex items-center gap-1.5 border border-slate-200 transition-colors cursor-pointer disabled:opacity-50"
-                            title="Exportar Formulario Diagnóstico 360° Rev10 (11 Áreas · 103 Preguntas) en Word"
-                        >
-                            {exportingDocx360 ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5 text-[#1F3A5F]" />}
-                            Form 360° (.DOCX)
-                        </button>
+                            {exportMenuOpen && (
+                                <div className="absolute right-0 mt-1.5 w-60 bg-white rounded-xl border border-slate-200 shadow-lg py-1.5 z-50">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setExportMenuOpen(false);
+                                            exportDiagnostic360ExecutiveReport(client, diagnosticResults, auditConsultants);
+                                        }}
+                                        className="w-full px-3.5 py-2 text-left text-xs font-semibold text-[#17324D] hover:bg-slate-50 flex items-center gap-2.5 transition-colors cursor-pointer"
+                                    >
+                                        <Download className="w-3.5 h-3.5 text-[#0D9488] shrink-0" />
+                                        <div>
+                                            <div>Informe PDF</div>
+                                            <div className="text-[10px] font-normal text-slate-400">Informe Ejecutivo Diagnóstico 360°</div>
+                                        </div>
+                                    </button>
 
-                        <button
-                            type="button"
-                            disabled={exportingOmv !== null}
-                            onClick={async () => {
-                                setExportingOmv('docx');
-                                try {
-                                    const projectCode = localStorage.getItem(`gs_project_code_${client.id}`) || '26-028';
-                                    const omvSeed = localStorage.getItem(`gs_omv_${client.id}`) || qualitativeMap[1]?.answer || '';
-                                    const answeredSummary = DIAGNOSTIC_AREAS.flatMap((a) =>
-                                        a.questions
-                                            .filter((q) => answers[q.id] || qualitativeMap[q.id]?.answer)
-                                            .map((q) => ({
-                                                id: q.id,
-                                                area: a.name,
-                                                question: q.title,
-                                                answer: qualitativeMap[q.id]?.answer || q.options.find((o) => o.value === answers[q.id])?.label || '',
-                                            }))
-                                    );
-                                    const { data } = await generateOmvReportData({
-                                        clientName: client.name,
-                                        rubro: (client as any).industry || (client as any).rubro,
-                                        location: (client as any).location,
-                                        projectCode,
-                                        consultants: `GS Consultora — ${auditConsultants?.leaderConsultant || 'Dirección Estratégica'}`,
-                                        omvSeed,
-                                        answeredSummary,
-                                    });
-                                    await exportOfficialOmvDocx(data);
-                                } finally {
-                                    setExportingOmv(null);
-                                }
-                            }}
-                            className="px-3 py-1.5 bg-[#EDF1FA] hover:bg-[#D9E2F3] text-[#1F3864] rounded-xl text-xs font-semibold flex items-center gap-1.5 border border-[#1F3864]/20 transition-colors cursor-pointer disabled:opacity-50"
-                            title="Generar Informe Preliminar OMV (Horizonte 3 años) en Word (.DOCX)"
-                        >
-                            {exportingOmv === 'docx' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Compass className="w-3.5 h-3.5 text-[#1F3864]" />}
-                            OMV (.DOCX)
-                        </button>
+                                    <button
+                                        type="button"
+                                        disabled={exportingDocx360}
+                                        onClick={async () => {
+                                            setExportMenuOpen(false);
+                                            setExportingDocx360(true);
+                                            try {
+                                                const projectCode = localStorage.getItem(`gs_project_code_${client.id}`) || '26-028';
+                                                const omvText = localStorage.getItem(`gs_omv_${client.id}`) || qualitativeMap[1]?.answer || '';
+                                                await exportOfficialDiagnostic360Docx({
+                                                    client: {
+                                                        name: client.name,
+                                                        rubro: (client as any).industry || (client as any).rubro || 'PyME',
+                                                        location: (client as any).location || 'Argentina',
+                                                    },
+                                                    projectCode,
+                                                    consultantName: auditConsultants?.leaderConsultant || 'Equipo Consultora GS',
+                                                    reviewerName: auditConsultants?.approvedBy || auditConsultants?.editorConsultant || 'Dirección Metodológica GS',
+                                                    omvText,
+                                                    answers,
+                                                    qualitativeMap,
+                                                    areaKpiValues,
+                                                    results: diagnosticResults,
+                                                });
+                                            } finally {
+                                                setExportingDocx360(false);
+                                            }
+                                        }}
+                                        className="w-full px-3.5 py-2 text-left text-xs font-semibold text-[#1F3A5F] hover:bg-slate-50 flex items-center gap-2.5 transition-colors cursor-pointer disabled:opacity-50"
+                                    >
+                                        <FileText className="w-3.5 h-3.5 text-[#1F3A5F] shrink-0" />
+                                        <div>
+                                            <div>Form 360° (.DOCX)</div>
+                                            <div className="text-[10px] font-normal text-slate-400">11 Áreas · 103 Preguntas en Word</div>
+                                        </div>
+                                    </button>
 
-                        <button
-                            type="button"
-                            disabled={exportingOmv !== null}
-                            onClick={async () => {
-                                setExportingOmv('pdf');
-                                try {
-                                    const projectCode = localStorage.getItem(`gs_project_code_${client.id}`) || '26-028';
-                                    const omvSeed = localStorage.getItem(`gs_omv_${client.id}`) || qualitativeMap[1]?.answer || '';
-                                    const answeredSummary = DIAGNOSTIC_AREAS.flatMap((a) =>
-                                        a.questions
-                                            .filter((q) => answers[q.id] || qualitativeMap[q.id]?.answer)
-                                            .map((q) => ({
-                                                id: q.id,
-                                                area: a.name,
-                                                question: q.title,
-                                                answer: qualitativeMap[q.id]?.answer || q.options.find((o) => o.value === answers[q.id])?.label || '',
-                                            }))
-                                    );
-                                    const { data } = await generateOmvReportData({
-                                        clientName: client.name,
-                                        rubro: (client as any).industry || (client as any).rubro,
-                                        location: (client as any).location,
-                                        projectCode,
-                                        consultants: `GS Consultora — ${auditConsultants?.leaderConsultant || 'Dirección Estratégica'}`,
-                                        omvSeed,
-                                        answeredSummary,
-                                    });
-                                    exportOfficialOmvPdf(data);
-                                } finally {
-                                    setExportingOmv(null);
-                                }
-                            }}
-                            className="px-3 py-1.5 bg-white hover:bg-[#EDF1FA] text-[#1F3864] rounded-xl text-xs font-semibold flex items-center gap-1.5 border border-[#1F3864]/20 transition-colors cursor-pointer disabled:opacity-50"
-                            title="Generar Informe Preliminar OMV (Horizonte 3 años) en PDF"
-                        >
-                            {exportingOmv === 'pdf' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5 text-[#1F3864]" />}
-                            OMV (.PDF)
-                        </button>
+                                    <div className="my-1 border-t border-slate-100" />
 
-                        <button
-                            type="button"
-                            onClick={() => exportDiagnosticResponsesExcel(client.name, answers, diagnosticResults)}
-                            className="px-3 py-1.5 bg-white hover:bg-slate-50 text-[#17324D] rounded-xl text-xs font-semibold flex items-center gap-1.5 border border-slate-200 transition-colors cursor-pointer"
-                            title="Exportar Respuestas a Excel"
-                        >
-                            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-                            Excel
-                        </button>
+                                    <button
+                                        type="button"
+                                        disabled={exportingOmv !== null}
+                                        onClick={async () => {
+                                            setExportMenuOpen(false);
+                                            setExportingOmv('docx');
+                                            try {
+                                                const projectCode = localStorage.getItem(`gs_project_code_${client.id}`) || '26-028';
+                                                const omvSeed = localStorage.getItem(`gs_omv_${client.id}`) || qualitativeMap[1]?.answer || '';
+                                                const answeredSummary = DIAGNOSTIC_AREAS.flatMap((a) =>
+                                                    a.questions
+                                                        .filter((q) => answers[q.id] || qualitativeMap[q.id]?.answer)
+                                                        .map((q) => ({
+                                                            id: q.id,
+                                                            area: a.name,
+                                                            question: q.title,
+                                                            answer: qualitativeMap[q.id]?.answer || q.options.find((o) => o.value === answers[q.id])?.label || '',
+                                                        }))
+                                                );
+                                                const { data } = await generateOmvReportData({
+                                                    clientName: client.name,
+                                                    rubro: (client as any).industry || (client as any).rubro,
+                                                    location: (client as any).location,
+                                                    projectCode,
+                                                    consultants: `GS Consultora — ${auditConsultants?.leaderConsultant || 'Dirección Estratégica'}`,
+                                                    omvSeed,
+                                                    answeredSummary,
+                                                });
+                                                await exportOfficialOmvDocx(data);
+                                            } finally {
+                                                setExportingOmv(null);
+                                            }
+                                        }}
+                                        className="w-full px-3.5 py-2 text-left text-xs font-semibold text-[#1F3864] hover:bg-slate-50 flex items-center gap-2.5 transition-colors cursor-pointer disabled:opacity-50"
+                                    >
+                                        <Compass className="w-3.5 h-3.5 text-[#1F3864] shrink-0" />
+                                        <div>
+                                            <div>OMV (.DOCX)</div>
+                                            <div className="text-[10px] font-normal text-slate-400">Informe Preliminar OMV en Word</div>
+                                        </div>
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        disabled={exportingOmv !== null}
+                                        onClick={async () => {
+                                            setExportMenuOpen(false);
+                                            setExportingOmv('pdf');
+                                            try {
+                                                const projectCode = localStorage.getItem(`gs_project_code_${client.id}`) || '26-028';
+                                                const omvSeed = localStorage.getItem(`gs_omv_${client.id}`) || qualitativeMap[1]?.answer || '';
+                                                const answeredSummary = DIAGNOSTIC_AREAS.flatMap((a) =>
+                                                    a.questions
+                                                        .filter((q) => answers[q.id] || qualitativeMap[q.id]?.answer)
+                                                        .map((q) => ({
+                                                            id: q.id,
+                                                            area: a.name,
+                                                            question: q.title,
+                                                            answer: qualitativeMap[q.id]?.answer || q.options.find((o) => o.value === answers[q.id])?.label || '',
+                                                        }))
+                                                );
+                                                const { data } = await generateOmvReportData({
+                                                    clientName: client.name,
+                                                    rubro: (client as any).industry || (client as any).rubro,
+                                                    location: (client as any).location,
+                                                    projectCode,
+                                                    consultants: `GS Consultora — ${auditConsultants?.leaderConsultant || 'Dirección Estratégica'}`,
+                                                    omvSeed,
+                                                    answeredSummary,
+                                                });
+                                                exportOfficialOmvPdf(data);
+                                            } finally {
+                                                setExportingOmv(null);
+                                            }
+                                        }}
+                                        className="w-full px-3.5 py-2 text-left text-xs font-semibold text-[#1F3864] hover:bg-slate-50 flex items-center gap-2.5 transition-colors cursor-pointer disabled:opacity-50"
+                                    >
+                                        <Download className="w-3.5 h-3.5 text-[#1F3864] shrink-0" />
+                                        <div>
+                                            <div>OMV (.PDF)</div>
+                                            <div className="text-[10px] font-normal text-slate-400">Informe Preliminar OMV en PDF</div>
+                                        </div>
+                                    </button>
+
+                                    <div className="my-1 border-t border-slate-100" />
+
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setExportMenuOpen(false);
+                                            exportDiagnosticResponsesExcel(client.name, answers, diagnosticResults);
+                                        }}
+                                        className="w-full px-3.5 py-2 text-left text-xs font-semibold text-[#17324D] hover:bg-slate-50 flex items-center gap-2.5 transition-colors cursor-pointer"
+                                    >
+                                        <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                        <div>
+                                            <div>Excel</div>
+                                            <div className="text-[10px] font-normal text-slate-400">Planilla de respuestas y scores (.XLSX)</div>
+                                        </div>
+                                    </button>
+                                </div>
+                            )}
+                        </div>
 
                         <button
                             type="button"
