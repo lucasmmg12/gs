@@ -460,37 +460,37 @@ export default function Layout({ roleInfo }: { roleInfo?: UserRoleInfo | null })
                         <img
                             src="/grow-logo-clean.png"
                             alt=""
-                            className="absolute top-[6%] left-[3%] w-36 object-contain grayscale mix-blend-multiply opacity-20 -rotate-12"
+                            className="absolute top-[6%] left-[3%] w-36 object-contain grayscale mix-blend-multiply opacity-[0.06] -rotate-12"
                         />
                         <img
                             src="/grow-logo-clean.png"
                             alt=""
-                            className="absolute top-[12%] right-[6%] w-44 object-contain grayscale mix-blend-multiply opacity-20 rotate-12"
+                            className="absolute top-[12%] right-[6%] w-44 object-contain grayscale mix-blend-multiply opacity-[0.06] rotate-12"
                         />
                         <img
                             src="/grow-logo-clean.png"
                             alt=""
-                            className="absolute top-[42%] left-[18%] w-28 object-contain grayscale mix-blend-multiply opacity-20 rotate-6"
+                            className="absolute top-[42%] left-[18%] w-28 object-contain grayscale mix-blend-multiply opacity-[0.06] rotate-6"
                         />
                         <img
                             src="/grow-logo-clean.png"
                             alt=""
-                            className="absolute top-[48%] right-[14%] w-36 object-contain grayscale mix-blend-multiply opacity-20 -rotate-6"
+                            className="absolute top-[48%] right-[14%] w-36 object-contain grayscale mix-blend-multiply opacity-[0.06] -rotate-6"
                         />
                         <img
                             src="/grow-logo-clean.png"
                             alt=""
-                            className="absolute bottom-[10%] left-[6%] w-40 object-contain grayscale mix-blend-multiply opacity-20 rotate-10"
+                            className="absolute bottom-[10%] left-[6%] w-40 object-contain grayscale mix-blend-multiply opacity-[0.06] rotate-10"
                         />
                         <img
                             src="/grow-logo-clean.png"
                             alt=""
-                            className="absolute bottom-[18%] left-[48%] w-32 object-contain grayscale mix-blend-multiply opacity-20 -rotate-10"
+                            className="absolute bottom-[18%] left-[48%] w-32 object-contain grayscale mix-blend-multiply opacity-[0.06] -rotate-10"
                         />
                         <img
                             src="/grow-logo-clean.png"
                             alt=""
-                            className="absolute bottom-[6%] right-[4%] w-36 object-contain grayscale mix-blend-multiply opacity-20 rotate-14"
+                            className="absolute bottom-[6%] right-[4%] w-36 object-contain grayscale mix-blend-multiply opacity-[0.06] rotate-14"
                         />
                     </div>
 
