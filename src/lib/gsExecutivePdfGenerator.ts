@@ -1008,7 +1008,7 @@ export function buildGsExecutiveReportHtml(input: ExecutivePdfInput, narrative: 
       <div class="cover-sub">Desarrollo y Aceleración de PyMEs · Sistema Metodológico Integrado PyME 2.0</div>
       ${
         client.logo_url
-          ? `<div style="margin:26px auto 12px auto;display:flex;justify-content:center"><img src="${esc(client.logo_url)}" alt="${esc(client.name)}" style="max-height:76px;max-width:220px;object-fit:contain;border-radius:10px" /></div>`
+          ? `<div style="margin:24px auto 12px auto;display:flex;justify-content:center;align-items:center"><img src="${esc(client.logo_url)}" alt="${esc(client.name)}" style="max-height:120px;max-width:260px;object-fit:contain;display:block" /></div>`
           : `<div class="cover-monogram">${esc(initials)}</div>`
       }
       <div class="cover-client-name">${esc(client.name.toUpperCase())}</div>
@@ -1532,6 +1532,22 @@ export async function exportGsOfficialExecutivePdf(input: ExecutivePdfInput): Pr
     }
   }
 
+  // 4. Always hydrate fresh client logo_url from Supabase organizations if client.id exists
+  let hydratedLogoUrl = input.client.logo_url;
+  if (input.client.id) {
+    try {
+      const { data: orgRow } = await (supabase.from('organizations') as any)
+        .select('logo_url')
+        .eq('id', input.client.id)
+        .maybeSingle();
+      if (orgRow?.logo_url) {
+        hydratedLogoUrl = String(orgRow.logo_url);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
   const projectCode =
     input.projectCode ||
     (input.client.id ? localStorage.getItem(`gs_project_code_${input.client.id}`) || undefined : undefined) ||
@@ -1539,6 +1555,10 @@ export async function exportGsOfficialExecutivePdf(input: ExecutivePdfInput): Pr
 
   const enrichedInput: ExecutivePdfInput = {
     ...input,
+    client: {
+      ...input.client,
+      logo_url: hydratedLogoUrl,
+    },
     projectCode,
     omvText,
     sessionsCount,

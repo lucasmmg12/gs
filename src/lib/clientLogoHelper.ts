@@ -5,7 +5,7 @@ import { supabase } from './supabase';
  * PNG data URL (max 256px) suitable for instant display across Dashboard,
  * Clients directory, Client Portal, and PDF exports.
  */
-export async function resizeImageFileToLogoDataUrl(file: File, maxSize = 256): Promise<string> {
+export async function resizeImageFileToLogoDataUrl(file: File, maxSize = 420): Promise<string> {
   if (!file.type.startsWith('image/')) {
     throw new Error('Seleccione un archivo de imagen válido (PNG, JPG, WebP o SVG).');
   }

@@ -740,7 +740,15 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  {activeTab === 'full_report' && (
  <div className="bg-white p-8 rounded-2xl border-2 border-zinc-900 shadow-sm space-y-8 max-w-5xl mx-auto font-sans">
  {/* Encabezado Formal del Informe */}
- <div className="border-b-4 border-zinc-950 pb-6 flex items-start justify-between">
+ <div className="border-b-4 border-zinc-950 pb-6 flex items-start justify-between gap-4">
+ <div className="flex items-center gap-4">
+ {(client as any).logo_url && (
+ <img
+ src={(client as any).logo_url}
+ alt={client.name}
+ className="h-16 max-w-[140px] object-contain shrink-0"
+ />
+ )}
  <div>
  <span className="font-display text-xs font-bold text-[#0D9488] block">
  Estudio GS Consultora — Metodología de Tutoría
@@ -751,6 +759,7 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  <p className="text-xs text-zinc-500 mt-1 font-medium">
  Empresa: <strong className="text-zinc-950 font-bold ">{client.name}</strong> • Industria: {client.industry} • Fecha: {new Date().toLocaleDateString('es-AR')}
  </p>
+ </div>
  </div>
  <div className="text-right flex flex-col items-end gap-2">
  <div>
