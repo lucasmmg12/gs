@@ -5,6 +5,7 @@ import type { ResponseOptionValue } from '../data/diagnosticQuestions';
 import type { ApprovalStatus, AuditConsultants } from '../components/QualityApprovalBadge';
 import type { ClientStage } from '../components/views/OMBModule';
 import type { DiagnosticQuestionCustomization } from './diagnosticQuestionCustomizations';
+import type { MatrixEvolutionSnapshot } from './matricesHistoryStore';
 
 export interface ClientTaskProgressReport {
   suggestedStatus: string;
@@ -49,6 +50,7 @@ export interface OrgCloudWorkspaceState {
   diagnosticAnswers?: Record<number, ResponseOptionValue>;
   qualitativeAnswers?: Record<number, { answer: string; quote?: string; updatedAt?: string }>;
   questionCustomizations?: DiagnosticQuestionCustomization;
+  matricesHistory?: MatrixEvolutionSnapshot[];
   areaKpis?: Record<string, string>;
   axesMeta?: GSAxisStrategicMeta[];
   masterPlanTasks?: any[];

@@ -122,11 +122,69 @@ const IRE_CONFIG: IRERiskDimensionConfig[] = [
   { code: 'R13', name: 'Seguridad, siniestralidad y coberturas', weight: 0.08, questionIds: [80, 81, 82, 83, 84, 85, 86, 87], category: 'Seguridad / Riesgos', mitigation: 'Adecuación integral de pólizas (RC, Todo Riesgo, ART, Vida) y protocolos HyS en obra' }
 ];
 
+export interface MasterPlanTaskInput {
+  id: string;
+  axis: number;
+  title: string;
+  status: string;
+  progress: number;
+  priority?: string;
+}
+
+const AREA_TO_MP_AXIS: Record<number, number> = {
+  1: 1, // Dirección y Estrategia -> Eje 1 Gobernanza
+  2: 3, // Administración y Finanzas -> Eje 3 Finanzas
+  3: 2, // Operaciones y Producción -> Eje 2 Procesos y Operaciones
+  4: 4, // Recursos Humanos -> Eje 4 Talento y Estructura
+  5: 5, // Comercial y Marketing -> Eje 5 Comercial y Diversificación
+  6: 5, // Clientes y Experiencia -> Eje 5 Comercial y Diversificación
+  7: 2, // Procesos y Sistemas de Gestión -> Eje 2 Procesos y Operaciones
+  8: 2, // Tecnología e Información -> Eje 2 Procesos y Operaciones
+  9: 2, // Proveedores y Abastecimiento -> Eje 2 Procesos y Operaciones
+  10: 1, // Seguridad, Seguros y Riesgos -> Eje 1 Gobernanza
+  11: 5, // Contexto Externo -> Eje 5 Comercial / Entorno
+};
+
+const IRE_DIM_TO_MP_AXIS: Record<string, number> = {
+  R1: 1,
+  R2: 1,
+  R3: 3,
+  R4: 5,
+  R5: 2,
+  R6: 5,
+  R7: 2,
+  R8: 1,
+  R9: 2,
+  R10: 2,
+  R11: 5,
+  R12: 5,
+  R13: 1,
+};
+
+const EXTERNAL_OPPORTUNITY_QIDS = new Set([45, 46, 50, 51, 52, 92, 93, 94, 95, 96, 98, 102]);
+const EXTERNAL_THREAT_QIDS = new Set([54, 55, 74, 75, 88, 90, 91, 92, 93, 94, 97, 99, 100, 101]);
+
 export function calculateDiagnosticScores(
-  answers: Record<number, ResponseOptionValue>
+  answers: Record<number, ResponseOptionValue>,
+  masterPlanTasks?: MasterPlanTaskInput[]
 ): FullDiagnosticResults {
   const allQuestions = getAllDiagnosticQuestions();
   let totalAnswered = 0;
+
+  // Compute per-axis Master Plan progress (0..100)
+  const mpProgressByAxis: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  if (Array.isArray(masterPlanTasks) && masterPlanTasks.length > 0) {
+    [1, 2, 3, 4, 5].forEach((axisNum) => {
+      const axisTasks = masterPlanTasks.filter((t) => Number(t.axis) === axisNum && t.status !== 'CANCELADO');
+      if (axisTasks.length > 0) {
+        const sum = axisTasks.reduce(
+          (acc, t) => acc + (t.status === 'FINALIZADO' ? 100 : Math.max(0, Math.min(100, Number(t.progress) || 0))),
+          0
+        );
+        mpProgressByAxis[axisNum] = Math.round(sum / axisTasks.length);
+      }
+    });
+  }
 
   const foda: FODAStructure = {
     fortalezas: [],
@@ -152,6 +210,7 @@ export function calculateDiagnosticScores(
     let areaAnswered = 0;
     let areaMaturitySum = 0;
     let areaRiskSum = 0;
+    const mpAxisPct = mpProgressByAxis[AREA_TO_MP_AXIS[area.number] || 1] || 0;
 
     area.questions.forEach(q => {
       const chosenVal = answers[q.id];
@@ -164,38 +223,88 @@ export function calculateDiagnosticScores(
           areaMaturitySum += opt.maturityScore;
           areaRiskSum += opt.riskScore;
 
-          // FODA Automático
-          if (opt.maturityScore >= 70) {
-            foda.fortalezas.push({
-              id: `fort_${q.id}`,
-              text: `${area.name}: ${q.title} — ${opt.label}`,
-              areaName: area.name,
-              questionCode: q.code
-            });
-          } else if (opt.maturityScore < 40) {
-            foda.debilidades.push({
-              id: `deb_${q.id}`,
-              text: `${area.name}: Brecha en ${q.title} (${opt.shortLabel})`,
-              areaName: area.name,
-              questionCode: q.code
-            });
+          const isExternalArea = area.number === 11;
+
+          // FODA Automático Completo (Fortalezas, Debilidades, Oportunidades y Amenazas)
+          if (isExternalArea) {
+            if (opt.maturityScore >= 50 || EXTERNAL_OPPORTUNITY_QIDS.has(q.id) && opt.maturityScore >= 35) {
+              foda.oportunidades.push({
+                id: `op_${q.id}`,
+                text: `${q.title} — ${opt.shortLabel}`,
+                areaName: area.name,
+                questionCode: q.code,
+              });
+            }
+            if (opt.maturityScore < 50 || (EXTERNAL_THREAT_QIDS.has(q.id) && opt.riskScore >= 55)) {
+              foda.amenazas.push({
+                id: `am_${q.id}`,
+                text: `${q.title} (${opt.shortLabel})`,
+                areaName: area.name,
+                questionCode: q.code,
+              });
+            }
+          } else {
+            if (opt.maturityScore >= 60) {
+              foda.fortalezas.push({
+                id: `fort_${q.id}`,
+                text: `${area.name}: ${q.title} — ${opt.shortLabel}`,
+                areaName: area.name,
+                questionCode: q.code
+              });
+            } else if (opt.maturityScore < 45) {
+              // If Master Plan for this axis is >= 80%, the gap is actively being closed
+              if (mpAxisPct < 80) {
+                foda.debilidades.push({
+                  id: `deb_${q.id}`,
+                  text: `${area.name}: Brecha en ${q.title} (${opt.shortLabel})`,
+                  areaName: area.name,
+                  questionCode: q.code
+                });
+              }
+            }
+
+            // External opportunities & threats surfaced from Commercial, Clients, Suppliers, Legal
+            if (EXTERNAL_OPPORTUNITY_QIDS.has(q.id) && opt.maturityScore >= 35) {
+              foda.oportunidades.push({
+                id: `op_ext_${q.id}`,
+                text: `${area.name}: Potencial en ${q.title} (${opt.shortLabel})`,
+                areaName: area.name,
+                questionCode: q.code,
+              });
+            }
+            if (EXTERNAL_THREAT_QIDS.has(q.id) && opt.riskScore >= 60) {
+              foda.amenazas.push({
+                id: `am_ext_${q.id}`,
+                text: `${area.name}: Exposición externa en ${q.title} (${opt.shortLabel})`,
+                areaName: area.name,
+                questionCode: q.code,
+              });
+            }
           }
 
-          // Riesgo Automático
+          // Riesgo Automático (se mitiga dinámicamente conforme avanza el Master Plan del eje)
           if (opt.riskScore >= 60) {
-            const probNum = opt.riskScore >= 80 ? 4 : 3;
-            const impNum = opt.riskScore >= 80 ? 4 : 3;
+            const mitigationFactor = 1 - (mpAxisPct / 100) * 0.45;
+            const effectiveRisk = Math.round(opt.riskScore * mitigationFactor);
+            const probNum = effectiveRisk >= 80 ? 4 : effectiveRisk >= 55 ? 3 : 2;
+            const impNum = effectiveRisk >= 75 ? 4 : effectiveRisk >= 50 ? 3 : 2;
             const sev = probNum * impNum;
+            const severityLevel: DetectedRisk['severityLevel'] =
+              sev >= 16 ? 'Extremo' : sev >= 10 ? 'Alto' : sev >= 6 ? 'Medio' : 'Bajo';
+
             detectedRisks.push({
               id: `risk_${q.id}`,
               code: `R-${String(riskCounter++).padStart(2, '0')}`,
               category: area.name,
               description: `Riesgo detectado en ${q.title}: ${opt.label}`,
-              probability: probNum >= 4 ? 'Alta' : 'Media',
-              impact: impNum >= 4 ? 'Alto' : 'Medio',
+              probability: probNum >= 4 ? 'Alta' : probNum === 3 ? 'Media' : 'Baja',
+              impact: impNum >= 4 ? 'Alto' : impNum === 3 ? 'Medio' : 'Bajo',
               severityScore: sev,
-              severityLevel: sev >= 16 ? 'Extremo' : sev >= 10 ? 'Alto' : 'Medio',
-              suggestedAction: `Plan de contingencia y mitigación en ${area.name} (Ref: ${q.code})`
+              severityLevel,
+              suggestedAction:
+                mpAxisPct > 0
+                  ? `Mitigación activa en Master Plan (${mpAxisPct}% avance en eje) · ${area.name} (${q.code})`
+                  : `Plan de contingencia y mitigación en ${area.name} (Ref: ${q.code})`
             });
           }
 
@@ -213,8 +322,18 @@ export function calculateDiagnosticScores(
       }
     });
 
-    const areaIme = areaAnswered > 0 ? Math.round(areaMaturitySum / areaAnswered) : 40; // baseline neutral si no hay
-    const areaIre = areaAnswered > 0 ? Math.round(areaRiskSum / areaAnswered) : 60;
+    const baseAreaIme = areaAnswered > 0 ? Math.round(areaMaturitySum / areaAnswered) : 40;
+    const baseAreaIre = areaAnswered > 0 ? Math.round(areaRiskSum / areaAnswered) : 60;
+
+    // Master Plan dynamic uplift on IME & mitigation on IRE
+    const areaIme =
+      mpAxisPct > 0 && area.number <= 10
+        ? Math.min(100, Math.round(baseAreaIme + (100 - baseAreaIme) * (mpAxisPct / 100) * 0.55))
+        : baseAreaIme;
+    const areaIre =
+      mpAxisPct > 0 && area.number <= 10
+        ? Math.max(5, Math.round(baseAreaIre * (1 - (mpAxisPct / 100) * 0.45)))
+        : baseAreaIre;
 
     return {
       areaId: area.id,
@@ -228,6 +347,33 @@ export function calculateDiagnosticScores(
       ireScore: areaIre
     };
   });
+
+  // Incorporar logros e iniciativas del Master Plan directamente al FODA
+  if (Array.isArray(masterPlanTasks) && masterPlanTasks.length > 0) {
+    masterPlanTasks
+      .filter((t) => t.status === 'FINALIZADO' || Number(t.progress) >= 100)
+      .slice(0, 8)
+      .forEach((t) => {
+        foda.fortalezas.unshift({
+          id: `mp_done_${t.id}`,
+          text: `[Master Plan Finalizado] ${t.title}`,
+          areaName: `Eje ${t.axis}`,
+          questionCode: 'MP',
+        });
+      });
+
+    masterPlanTasks
+      .filter((t) => t.status === 'EN PROCESO' && Number(t.progress) > 0 && Number(t.progress) < 100)
+      .slice(0, 5)
+      .forEach((t) => {
+        foda.oportunidades.unshift({
+          id: `mp_prog_${t.id}`,
+          text: `[Master Plan ${t.progress}%] ${t.title}`,
+          areaName: `Eje ${t.axis}`,
+          questionCode: 'MP',
+        });
+      });
+  }
 
   // 2. Cálculo Oficial del IME (Ponderado de 10 áreas internas Rev10, suma de pesos = 1.00)
   // Pesos: Dir 14%, Fin 14%, Op 14%, RRHH 9%, Com 13%, Clientes 9%, Proc 9%, Tec 5%, Prov 5%, Seg/Riesgos 8%
@@ -263,7 +409,9 @@ export function calculateDiagnosticScores(
       }
     });
 
-    const dimRiskAvg = count > 0 ? dimRiskSum / count : 50; // valor por defecto 50%
+    const baseDimRiskAvg = count > 0 ? dimRiskSum / count : 50; // valor por defecto 50%
+    const dimMpPct = mpProgressByAxis[IRE_DIM_TO_MP_AXIS[dim.code] || 1] || 0;
+    const dimRiskAvg = dimMpPct > 0 ? baseDimRiskAvg * (1 - (dimMpPct / 100) * 0.45) : baseDimRiskAvg;
     // Normalizar a escala de exposición 1 a 25
     const exposure = Math.min(25, Math.max(1, Math.round((dimRiskAvg / 100) * 24 + 1)));
     weightedExposureSum += exposure * dim.weight;

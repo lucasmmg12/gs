@@ -2,17 +2,20 @@ import React, { useState } from 'react';
 import { 
  ArrowLeft, Printer, ShieldAlert, CheckCircle2, 
  TrendingUp, AlertOctagon, FileText, 
- Activity, Award, Loader2
+ Activity, Award, Loader2, History
 } from 'lucide-react';
 import type { FullDiagnosticResults } from '../../lib/diagnosticEngine';
 import type { Client } from '../../data/mockData';
 import { INITIAL_RISKS } from '../../data/masterPlanData';
 import { exportGsOfficialExecutivePdf } from '../../lib/gsExecutivePdfGenerator';
+import type { MatrixEvolutionSnapshot } from '../../lib/matricesHistoryStore';
+import { MatricesTimeLapseModal } from '../MatricesTimeLapseModal';
 
 interface StrategicMatricesViewProps {
  client: Client;
  results: FullDiagnosticResults;
  diagnosticAnswers?: Record<number, string>;
+ matricesHistory?: MatrixEvolutionSnapshot[];
  onBackToQuestions: () => void;
 }
 
@@ -22,12 +25,87 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  client,
  results,
  diagnosticAnswers,
+ matricesHistory = [],
  onBackToQuestions
 }) => {
  const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
- const [riskSubTab, setRiskSubTab] = useState<'master_plan_risks' | 'session_risks'>('master_plan_risks');
+ const [riskSubTab, setRiskSubTab] = useState<'master_plan_risks' | 'session_risks'>('session_risks');
  const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
  const [pdfError, setPdfError] = useState<string | null>(null);
+ const [timeLapseOpen, setTimeLapseOpen] = useState(false);
+ const [selectedVersionId, setSelectedVersionId] = useState<string>('live');
+
+ const selectedSnapshot =
+ selectedVersionId === 'live'
+ ? null
+ : matricesHistory.find((s) => s.id === selectedVersionId) || null;
+
+ const displayedFoda = selectedSnapshot ? selectedSnapshot.fodaSnapshot : results.foda;
+ const displayedRisks = selectedSnapshot ? selectedSnapshot.risksSnapshot : results.risks;
+
+ const renderVersionHistoryBar = (label: string) => {
+ if (matricesHistory.length === 0) return null;
+ return (
+ <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+ <div className="flex flex-wrap items-center justify-between gap-2">
+ <div className="flex items-center gap-2">
+ <History className="w-3.5 h-3.5 text-[#0D9488]" />
+ <span className="text-xs font-bold text-[#17324D]">
+ Historial de Versiones — {label} ({matricesHistory.length})
+ </span>
+ </div>
+ <button
+ type="button"
+ onClick={() => setTimeLapseOpen(true)}
+ className="px-2.5 py-1 rounded-lg bg-[#17324D] hover:bg-[#0F2438] text-white text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+ >
+ <History className="w-3 h-3 text-[#5EEAD4]" />
+ Ver Time-Lapse Completo
+ </button>
+ </div>
+ <div className="flex flex-wrap items-center gap-1.5">
+ <button
+ type="button"
+ onClick={() => setSelectedVersionId('live')}
+ className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+ selectedVersionId === 'live'
+ ? 'bg-[#0D9488] text-white border-[#0D9488]'
+ : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+ }`}
+ >
+ Actual (en vivo)
+ </button>
+ {[...matricesHistory].reverse().slice(0, 8).map((snap) => (
+ <button
+ key={snap.id}
+ type="button"
+ onClick={() => setSelectedVersionId(snap.id)}
+ className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+ selectedVersionId === snap.id
+ ? 'bg-[#17324D] text-white border-[#17324D]'
+ : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+ }`}
+ title={`${snap.triggerLabel} · ${new Date(snap.timestamp).toLocaleString('es-AR')}`}
+ >
+ v{snap.versionNumber} · {new Date(snap.timestamp).toLocaleDateString('es-AR')}
+ </button>
+ ))}
+ </div>
+ {selectedSnapshot && (
+ <div className="pt-1.5 border-t border-slate-200 flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
+ <span className="font-bold text-[#17324D]">
+ Viendo v{selectedSnapshot.versionNumber} ({selectedSnapshot.triggerLabel}):
+ </span>
+ {selectedSnapshot.changesSummary.map((ch, i) => (
+ <span key={i} className="px-2 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-medium">
+ {ch}
+ </span>
+ ))}
+ </div>
+ )}
+ </div>
+ );
+ };
 
  const handleExportExecutivePdf = async () => {
  if (isGeneratingPdf) return;
@@ -81,7 +159,21 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  </div>
  </div>
 
- <div className="flex items-center gap-2.5">
+ <div className="flex flex-wrap items-center gap-2">
+ <button
+ type="button"
+ onClick={() => setTimeLapseOpen(true)}
+ className="px-3.5 py-2.5 bg-[#F0FDFA] hover:bg-teal-100/70 border border-teal-300 text-[#0F766E] rounded-xl text-xs font-bold font-display flex items-center gap-2 transition-colors cursor-pointer"
+ title="Ver Time-Lapse e historial de evolución de IME, IRE, FODA y Riesgos"
+ >
+ <History className="w-4 h-4 text-[#0D9488]" />
+ Time-Lapse
+ {matricesHistory.length > 0 && (
+ <span className="px-1.5 py-0.2 rounded-full bg-[#0D9488] text-white text-[10px] font-bold">
+ {matricesHistory.length}
+ </span>
+ )}
+ </button>
  <button
  type="button"
  onClick={handleExportExecutivePdf}
@@ -350,9 +442,11 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  Matriz FODA Automática
  </h3>
  <p className="text-xs text-zinc-500 font-medium">
- Construida automáticamente a partir de las respuestas cerradas en el diagnóstico.
+ Actualizada automáticamente desde el Diagnóstico 360° y el avance del Master Plan.
  </p>
  </div>
+
+ {renderVersionHistoryBar('Matriz FODA')}
 
  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
  {/* Fortalezas */}
@@ -360,15 +454,15 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  <div className="flex items-center justify-between border-b border-zinc-100 pb-2">
  <h4 className="font-display text-xs font-bold text-zinc-950 flex items-center gap-2">
  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
- Fortalezas ({results.foda.fortalezas.length})
+ Fortalezas ({displayedFoda.fortalezas.length})
  </h4>
  <span className="text-[10px] bg-zinc-100 text-zinc-700 font-bold px-2 py-0.5 rounded ">Interno</span>
  </div>
  <ul className="space-y-2 text-xs text-zinc-800">
- {results.foda.fortalezas.length === 0 ? (
+ {displayedFoda.fortalezas.length === 0 ? (
  <li className="text-zinc-400 italic">No se han registrado fortalezas aún.</li>
  ) : (
- results.foda.fortalezas.map((f, i) => (
+ displayedFoda.fortalezas.map((f, i) => (
  <li key={i} className="flex items-start gap-2 font-medium">
  <span className="font-bold text-[#0D9488]">•</span>
  <span>{f.text} <strong className="text-[10px] text-zinc-500">({f.questionCode})</strong></span>
@@ -383,15 +477,15 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  <div className="flex items-center justify-between border-b border-zinc-100 pb-2">
  <h4 className="font-display text-xs font-bold text-zinc-950 flex items-center gap-2">
  <TrendingUp className="w-4 h-4 text-[#0D9488]" />
- Oportunidades ({results.foda.oportunidades.length})
+ Oportunidades ({displayedFoda.oportunidades.length})
  </h4>
  <span className="text-[10px] bg-[#F0FDFA] text-[#0F766E] font-bold px-2 py-0.5 rounded ">Externo</span>
  </div>
  <ul className="space-y-2 text-xs text-zinc-800">
- {results.foda.oportunidades.length === 0 ? (
+ {displayedFoda.oportunidades.length === 0 ? (
  <li className="text-zinc-400 italic">No se han detectado oportunidades externas.</li>
  ) : (
- results.foda.oportunidades.map((o, i) => (
+ displayedFoda.oportunidades.map((o, i) => (
  <li key={i} className="flex items-start gap-2 font-medium">
  <span className="font-bold text-[#0D9488]">•</span>
  <span>{o.text} <strong className="text-[10px] text-zinc-500">({o.questionCode})</strong></span>
@@ -406,15 +500,15 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  <div className="flex items-center justify-between border-b border-zinc-100 pb-2">
  <h4 className="font-display text-xs font-bold text-zinc-950 flex items-center gap-2">
  <AlertOctagon className="w-4 h-4 text-amber-600" />
- Debilidades ({results.foda.debilidades.length})
+ Debilidades ({displayedFoda.debilidades.length})
  </h4>
  <span className="text-[10px] bg-amber-50 text-amber-800 font-bold px-2 py-0.5 rounded ">Interno</span>
  </div>
  <ul className="space-y-2 text-xs text-zinc-800">
- {results.foda.debilidades.length === 0 ? (
+ {displayedFoda.debilidades.length === 0 ? (
  <li className="text-zinc-400 italic">No se han registrado debilidades internas.</li>
  ) : (
- results.foda.debilidades.map((d, i) => (
+ displayedFoda.debilidades.map((d, i) => (
  <li key={i} className="flex items-start gap-2 font-medium">
  <span className="font-bold text-amber-600">•</span>
  <span>{d.text} <strong className="text-[10px] text-zinc-500">({d.questionCode})</strong></span>
@@ -429,15 +523,15 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  <div className="flex items-center justify-between border-b border-red-100 pb-2">
  <h4 className="font-display text-xs font-bold text-[#0F766E] flex items-center gap-2">
  <ShieldAlert className="w-4 h-4 text-[#0D9488]" />
- Amenazas ({results.foda.amenazas.length})
+ Amenazas ({displayedFoda.amenazas.length})
  </h4>
  <span className="text-[10px] bg-[#EDF3F8] text-[#17324D] font-bold px-2 py-0.5 rounded ">Riesgo</span>
  </div>
  <ul className="space-y-2 text-xs text-zinc-800">
- {results.foda.amenazas.length === 0 ? (
+ {displayedFoda.amenazas.length === 0 ? (
  <li className="text-zinc-400 italic">No se han registrado amenazas de entorno.</li>
  ) : (
- results.foda.amenazas.map((a, i) => (
+ displayedFoda.amenazas.map((a, i) => (
  <li key={i} className="flex items-start gap-2 font-medium">
  <span className="font-bold text-[#0D9488]">•</span>
  <span>{a.text} <strong className="text-[10px] text-[#0F766E]">({a.questionCode})</strong></span>
@@ -580,6 +674,7 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  {/* PESTAÑA 4: MATRIZ DE RIESGO */}
  {activeTab === 'risks' && (
  <div className="bg-white p-6 rounded-2xl border-2 border-zinc-900 shadow-sm space-y-5">
+ {renderVersionHistoryBar('Matriz de Riesgos')}
  <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b-2 border-zinc-100 pb-4 gap-3">
  <div>
  <h3 className="font-display text-lg font-bold text-zinc-950 ">
@@ -698,14 +793,14 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  </tr>
  </thead>
  <tbody className="divide-y divide-zinc-200">
- {results.risks.length === 0 ? (
+ {displayedRisks.length === 0 ? (
  <tr>
  <td colSpan={7} className="py-4 text-center text-zinc-400 italic">
  No se han detectado riesgos mayores con las respuestas actuales.
  </td>
  </tr>
  ) : (
- results.risks.map(r => (
+ displayedRisks.map(r => (
  <tr key={r.id} className="hover:bg-zinc-50">
  <td className="py-3 px-3 font-mono font-bold text-[#0D9488]">{r.code}</td>
  <td className="py-3 px-3 font-bold text-zinc-900">{r.category}</td>
@@ -845,6 +940,13 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  </section>
  </div>
  )}
+
+ <MatricesTimeLapseModal
+ isOpen={timeLapseOpen}
+ onClose={() => setTimeLapseOpen(false)}
+ clientName={client.name}
+ history={matricesHistory}
+ />
  </div>
  );
 };

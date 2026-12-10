@@ -24,6 +24,12 @@ import { calculateDiagnosticScores } from '../lib/diagnosticEngine';
 import type { FullDiagnosticResults } from '../lib/diagnosticEngine';
 import { DynamicDiagnosticForm } from '../components/views/DynamicDiagnosticForm';
 import { StrategicMatricesView } from '../components/views/StrategicMatricesView';
+import {
+  appendMatrixSnapshotIfChanged,
+  loadLocalMatricesHistory,
+  saveLocalMatricesHistory,
+  type MatrixEvolutionSnapshot,
+} from '../lib/matricesHistoryStore';
 import { OMBModule } from '../components/views/OMBModule';
 import type { ClientStage } from '../components/views/OMBModule';
 import { ClientPortalView } from '../components/views/ClientPortalView';
@@ -284,13 +290,18 @@ export default function ClientDetail() {
  // Diagnostic Structured Answers (Respuestas cerradas) scoped per client
  const [diagnosticAnswers, setDiagnosticAnswers] = useState<Record<number, ResponseOptionValue>>({});
 
- // Cálculo Dinámico en Tiempo Real (Motor Matemático)
- const diagnosticResults: FullDiagnosticResults = useMemo(() => {
- return calculateDiagnosticScores(diagnosticAnswers);
- }, [diagnosticAnswers]);
-
  // Master Plan State scoped per client
  const [tasks, setTasks] = useState(INITIAL_MASTER_PLAN_TASKS);
+
+ // Cálculo Dinámico en Tiempo Real (Motor Matemático acoplado al Diagnóstico 360° + Master Plan)
+ const diagnosticResults: FullDiagnosticResults = useMemo(() => {
+ return calculateDiagnosticScores(diagnosticAnswers, tasks);
+ }, [diagnosticAnswers, tasks]);
+
+ // Historial de Evolución Automática de Matrices (FODA, Riesgos, IME/IRE)
+ const [matricesHistory, setMatricesHistory] = useState<MatrixEvolutionSnapshot[]>([]);
+ const [historyHydratedForId, setHistoryHydratedForId] = useState<string | null>(null);
+ const lastChangeSourceRef = useRef<'baseline' | 'diagnostico' | 'master_plan'>('baseline');
  const [selectedAxis, setSelectedAxis] = useState<number | 'all'>('all');
  const [isNewTaskModalOpen, setIsNewTaskModalOpen] = useState(false);
  const [newTaskCode, setNewTaskCode] = useState('');
@@ -413,6 +424,13 @@ export default function ClientDetail() {
  setDiagApproval(nextDiag);
  setMasterPlanApproval(nextMp);
 
+ // 2b. Hydrate Matrices Evolution History (Cloud -> Local)
+ const localHist = loadLocalMatricesHistory(id as string);
+ const cloudHist = Array.isArray(cloudWs?.matricesHistory) ? cloudWs.matricesHistory : [];
+ const mergedHist = cloudHist.length >= localHist.length ? cloudHist : localHist;
+ setMatricesHistory(mergedHist);
+ setHistoryHydratedForId(id as string);
+
  // 3. Load Master Plan Tasks strictly for this client (Supabase Cloud Workspace -> master_plan_tasks -> localStorage)
  const localTasksRaw = localStorage.getItem(`gs_master_plan_tasks_${id}`);
  if (cloudWs?.masterPlanTasks && cloudWs.masterPlanTasks.length > 0) {
@@ -495,7 +513,30 @@ export default function ClientDetail() {
  }
  }, [id]);
 
+ // Registro automático de versiones del historial (FODA, Riesgos, IME/IRE) ante cambios en Diagnóstico 360° o Master Plan
+ useEffect(() => {
+ if (!id || loading || historyHydratedForId !== id) return;
+ // Solo registramos cuando hay al menos 1 pregunta respondida o 1 tarea con avance
+ const hasData =
+ diagnosticResults.totalAnswered > 0 ||
+ tasks.some((t) => t.status === 'FINALIZADO' || Number(t.progress) > 0);
+ if (!hasData) return;
+
+ const { updated, history: nextHistory } = appendMatrixSnapshotIfChanged(
+ matricesHistory,
+ diagnosticResults,
+ tasks,
+ lastChangeSourceRef.current
+ );
+ if (updated) {
+ setMatricesHistory(nextHistory);
+ saveLocalMatricesHistory(id, nextHistory);
+ void saveOrgWorkspaceToDb(id, { matricesHistory: nextHistory });
+ }
+ }, [id, loading, historyHydratedForId, diagnosticResults, tasks]);
+
  const handleAnswerChange = (questionId: number, value: ResponseOptionValue) => {
+ lastChangeSourceRef.current = 'diagnostico';
  setDbSyncStatus('saving');
  setDiagnosticAnswers(prev => {
  const next = { ...prev, [questionId]: value };
@@ -595,6 +636,7 @@ export default function ClientDetail() {
  };
 
  const handleTaskStatusChange = async (code: string, newStatus: string) => {
+ lastChangeSourceRef.current = 'master_plan';
  const updated = tasks.map((t) =>
  t.code === code
  ? {
@@ -1503,6 +1545,7 @@ export default function ClientDetail() {
  client={client}
  results={diagnosticResults}
  diagnosticAnswers={diagnosticAnswers}
+ matricesHistory={matricesHistory}
  onBackToQuestions={() => navigate(`/clients/${id}/diagnostic`)}
  />
  )}
