@@ -10,7 +10,9 @@ import {
     Compass,
     Loader2,
     ChevronDown,
+    BookOpen,
 } from 'lucide-react';
+import { TranscriptEvidenceDrawer } from '../TranscriptEvidenceDrawer';
 import { DIAGNOSTIC_AREAS } from '../../data/diagnosticQuestions';
 import type { ResponseOptionValue } from '../../data/diagnosticQuestions';
 import { calculateDiagnosticScores } from '../../lib/diagnosticEngine';
@@ -81,6 +83,12 @@ export const DynamicDiagnosticForm: React.FC<DynamicDiagnosticFormProps> = ({
     const [exportingOmv, setExportingOmv] = useState<'docx' | 'pdf' | null>(null);
     const [exportMenuOpen, setExportMenuOpen] = useState(false);
     const exportMenuRef = useRef<HTMLDivElement>(null);
+    const [activeQuoteDrawer, setActiveQuoteDrawer] = useState<{
+        questionCode: string;
+        questionTitle: string;
+        quote: string;
+        sourceSessionTitle?: string;
+    } | null>(null);
 
     useEffect(() => {
         if (!exportMenuOpen) return;
@@ -706,15 +714,33 @@ export const DynamicDiagnosticForm: React.FC<DynamicDiagnosticFormProps> = ({
                                             className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-800 leading-relaxed focus:border-[#17324D] focus:outline-none"
                                         />
                                         {qualitativeMap[question.id]?.quote && qualitativeMap[question.id]?.quote !== qualitativeMap[question.id]?.answer && (
-                                            <div className="mt-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200/80 text-[11px] text-slate-600">
-                                                <span className="font-semibold text-slate-700">Cita de audio:</span>{' '}
-                                                <span className="italic">&ldquo;{qualitativeMap[question.id].quote}&rdquo;</span>
-                                                {qualitativeMap[question.id]?.sourceSessionTitle && (
-                                                    <span className="ml-1.5 text-[10px] font-medium text-[#0D9488]">
-                                                        · {qualitativeMap[question.id].sourceSessionTitle}
-                                                    </span>
-                                                )}
-                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setActiveQuoteDrawer({
+                                                        questionCode: `P${question.id} · ${question.code}`,
+                                                        questionTitle: question.title,
+                                                        quote: qualitativeMap[question.id].quote,
+                                                        sourceSessionTitle: qualitativeMap[question.id].sourceSessionTitle,
+                                                    })
+                                                }
+                                                className="mt-1.5 w-full text-left px-3 py-2 rounded-lg bg-slate-50 hover:bg-[#F0FDFA] border border-slate-200/80 hover:border-[#0D9488]/50 text-[11px] text-slate-600 transition-all cursor-pointer group flex items-start justify-between gap-3"
+                                                title="Abrir la transcripción en el costado y saltar al pasaje exacto"
+                                            >
+                                                <div className="min-w-0">
+                                                    <span className="font-semibold text-slate-700 group-hover:text-[#17324D]">Cita de audio:</span>{' '}
+                                                    <span className="italic">&ldquo;{qualitativeMap[question.id].quote}&rdquo;</span>
+                                                    {qualitativeMap[question.id]?.sourceSessionTitle && (
+                                                        <span className="ml-1.5 text-[10px] font-medium text-[#0D9488]">
+                                                            · {qualitativeMap[question.id].sourceSessionTitle}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <span className="shrink-0 inline-flex items-center gap-1 text-[10px] font-semibold text-[#0D9488] group-hover:text-[#0F766E] mt-0.5">
+                                                    <BookOpen className="w-3 h-3" />
+                                                    <span className="hidden sm:inline">Ver en transcripción</span>
+                                                </span>
+                                            </button>
                                         )}
                                     </div>
 
@@ -785,6 +811,16 @@ export const DynamicDiagnosticForm: React.FC<DynamicDiagnosticFormProps> = ({
                     </div>
                 </div>
             </div>
+
+            <TranscriptEvidenceDrawer
+                isOpen={Boolean(activeQuoteDrawer)}
+                onClose={() => setActiveQuoteDrawer(null)}
+                clientId={client.id}
+                questionCode={activeQuoteDrawer?.questionCode || ''}
+                questionTitle={activeQuoteDrawer?.questionTitle || ''}
+                quote={activeQuoteDrawer?.quote || ''}
+                sourceSessionTitle={activeQuoteDrawer?.sourceSessionTitle}
+            />
         </div>
     );
 };
