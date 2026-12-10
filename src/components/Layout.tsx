@@ -57,9 +57,9 @@ export default function Layout({ roleInfo }: { roleInfo?: UserRoleInfo | null })
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [collapsed, setCollapsed] = useState<boolean>(() => {
         try {
-            return localStorage.getItem('gs_sidebar_collapsed') === 'true';
+            return localStorage.getItem('gs_sidebar_collapsed_v2') !== 'false';
         } catch {
-            return false;
+            return true;
         }
     });
 
@@ -98,7 +98,7 @@ export default function Layout({ roleInfo }: { roleInfo?: UserRoleInfo | null })
         const next = !collapsed;
         setCollapsed(next);
         try {
-            localStorage.setItem('gs_sidebar_collapsed', String(next));
+            localStorage.setItem('gs_sidebar_collapsed_v2', String(next));
         } catch {
             // ignore
         }
