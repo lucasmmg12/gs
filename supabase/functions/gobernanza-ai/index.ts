@@ -870,8 +870,8 @@ REGLAS:
 
       const openaiOnlyFlagshipConfig = {
         ...engineConfig,
-        provider: 'openai' as const,
-        openaiModel: 'gpt-5.5',
+        preferred_provider: 'openai' as const,
+        openai_model: 'gpt-5.5',
       };
 
       const { response: chatResponse, modelUsed, providerUsed } = await createCompletionWithCascade(
@@ -885,6 +885,7 @@ REGLAS:
             },
           ],
           response_format: { type: 'json_object' },
+          reasoning_effort: 'low',
         },
         {
           supabase,

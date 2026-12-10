@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   X,
@@ -77,7 +77,17 @@ export const IndustryQuestionAdapterModal: React.FC<IndustryQuestionAdapterModal
       `Analizá las 103 preguntas estándar para "${clientName}" (industria: ${industry || 'PyME'}). Sugerí modificar las preguntas que usan terminología de otros rubros, quitar las que no aplican y agregar preguntas críticas específicas de este sector.`
   );
   const [loading, setLoading] = useState(false);
+  const [elapsedSec, setElapsedSec] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!loading) {
+      setElapsedSec(0);
+      return;
+    }
+    const id = setInterval(() => setElapsedSec((s) => s + 1), 1000);
+    return () => clearInterval(id);
+  }, [loading]);
   const [aiSummary, setAiSummary] = useState<string>('');
   const [aiModelUsed, setAiModelUsed] = useState<string>('');
   const [suggestions, setSuggestions] = useState<IndustryAdaptationSuggestion[]>([]);
@@ -350,6 +360,32 @@ export const IndustryQuestionAdapterModal: React.FC<IndustryQuestionAdapterModal
                   </button>
                 </div>
               </div>
+
+              {loading && (
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-center gap-3">
+                  <Loader2 className="w-5 h-5 text-[#0D9488] animate-spin shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-[#17324D]">
+                        {elapsedSec < 4
+                          ? 'Enviando las 103 preguntas del Diagnóstico 360° a GPT-5...'
+                          : elapsedSec < 12
+                          ? `Evaluando brechas y terminología específica de ${industry || 'la industria'}...`
+                          : 'Estructurando sugerencias de modificar, agregar y quitar...'}
+                      </span>
+                      <span className="font-mono text-[11px] font-bold text-[#0D9488] shrink-0">
+                        {elapsedSec}s
+                      </span>
+                    </div>
+                    <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden mt-2">
+                      <div
+                        className="h-full bg-[#0D9488] rounded-full transition-all duration-700"
+                        style={{ width: `${Math.min(92, 15 + elapsedSec * 5)}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {errorMsg && (
                 <div className="px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-center gap-2">
