@@ -9,7 +9,6 @@ import {
   Trash2,
   Check,
   RotateCcw,
-  ShieldCheck,
   SlidersHorizontal,
   AlertCircle,
 } from 'lucide-react';
@@ -245,10 +244,6 @@ export const IndustryQuestionAdapterModal: React.FC<IndustryQuestionAdapterModal
             <h2 className="text-base font-bold text-white">
               Personalizar las 103 Preguntas según la Industria ({industry || 'PyME'})
             </h2>
-            <p className="text-[11px] text-slate-300 mt-0.5 flex items-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#5EEAD4] shrink-0" />
-              Motor OpenAI GPT-5 Flagship ejecutado en Supabase Edge Function (API Key protegida en servidor).
-            </p>
           </div>
           <button
             type="button"
