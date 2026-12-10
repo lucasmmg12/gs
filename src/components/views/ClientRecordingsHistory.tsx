@@ -1,4 +1,4 @@
-import { Fragment, useState, useEffect } from 'react';
+import { Fragment, useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { persistentRecorder } from '../../lib/persistentRecorder';
@@ -13,13 +13,16 @@ import {
  Volume2,
  Target,
  Play,
- Loader2
+ Loader2,
+ ClipboardList,
+ CheckCircle2
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { DIAGNOSTIC_AREAS } from '../../data/diagnosticQuestions';
 import { loadOrgWorkspaceFromDb } from '../../lib/gsCloudSync';
 import { analyzeMeetingForCheckout } from '../../lib/diagnosticCheckoutEngine';
+import { buildOfficialMinutePdfBlob } from '../../lib/gsMinutePdfExporter';
 
 interface ClientRecordingsHistoryProps {
  clientId: string;
@@ -40,6 +43,9 @@ export default function ClientRecordingsHistory({
  const [expandedId, setExpandedId] = useState<string | null>(null);
  const [audioUrlMap, setAudioUrlMap] = useState<Record<string, string>>({});
  const [exportingPdfId, setExportingPdfId] = useState<string | null>(null);
+ const [exportingMinuteId, setExportingMinuteId] = useState<string | null>(null);
+ const [clientLogoUrl, setClientLogoUrl] = useState<string | null>(null);
+ const minuteBlobCacheRef = useRef<Record<string, { blob: Blob; fileName: string; logoKey: string }>>({});
 
  const fetchRecordings = async () => {
  setLoading(true);
@@ -79,8 +85,198 @@ export default function ClientRecordingsHistory({
  useEffect(() => {
  if (clientId) {
  fetchRecordings();
+ (supabase.from('organizations') as any)
+ .select('logo_url')
+ .eq('id', clientId)
+ .maybeSingle()
+ .then(({ data }: any) => {
+ setClientLogoUrl(data?.logo_url ? String(data.logo_url) : null);
+ })
+ .catch(() => {});
  }
  }, [clientId]);
+
+ const hasPersistedMinute = (rec: any): boolean => {
+ const m = rec?.minutas;
+ if (!m || typeof m !== 'object') return false;
+ return Boolean(
+ (typeof m.executiveSummary === 'string' && m.executiveSummary.trim().length > 20) ||
+ (Array.isArray(m.topics) && m.topics.length > 0) ||
+ (Array.isArray(m.topicsDiscussed) && m.topicsDiscussed.length > 0)
+ );
+ };
+
+ const triggerDownloadBlob = (blob: Blob, fileName: string) => {
+ const url = URL.createObjectURL(blob);
+ const a = document.createElement('a');
+ a.href = url;
+ a.download = fileName;
+ document.body.appendChild(a);
+ a.click();
+ document.body.removeChild(a);
+ setTimeout(() => URL.revokeObjectURL(url), 2500);
+ };
+
+ const handleDownloadOrGenerateMinute = async (rec: any, sessionIdx: number) => {
+ if (exportingMinuteId === rec.id) return;
+ const logoKey = clientLogoUrl || '';
+
+ // 0ms instant hit if already rendered in this session
+ const cached = minuteBlobCacheRef.current[rec.id];
+ if (cached && cached.logoKey === logoKey) {
+ triggerDownloadBlob(cached.blob, cached.fileName);
+ return;
+ }
+
+ setExportingMinuteId(rec.id);
+ try {
+ const createdDate = new Date(rec.created_at);
+ const meetingDateLong = createdDate.toLocaleDateString('es-AR', {
+ day: 'numeric',
+ month: 'long',
+ year: 'numeric',
+ });
+ const shortDate = `${String(createdDate.getDate()).padStart(2, '0')}-${String(createdDate.getMonth() + 1).padStart(2, '0')}-${String(createdDate.getFullYear()).slice(-2)}`;
+ const projectCode = localStorage.getItem(`gs_project_code_${clientId}`) || '26-028';
+ const fullTranscript = String(rec.transcripcion || rec.transcripcion_raw || '').trim();
+
+ let minuteData: any = hasPersistedMinute(rec) ? rec.minutas : null;
+
+ // Generate ONCE via AI from the transcript and persist to Supabase gobernanza_entrevistas.minutas
+ if (!minuteData) {
+ let analysis: any = null;
+ if (fullTranscript.length > 30) {
+ try {
+ analysis = await analyzeMeetingForCheckout({
+ sessionId: rec.id,
+ clientId,
+ clientName,
+ meetingTitle: rec.titulo || `Sesión — ${clientName}`,
+ durationSeconds: rec.duracion_segundos || 1800,
+ transcript: fullTranscript.slice(0, 28000),
+ });
+ } catch (err) {
+ console.warn('[ClientRecordingsHistory] AI minute fallback:', err);
+ }
+ }
+
+ const rawMinute = analysis?.minute;
+ const parsedTopics =
+ Array.isArray(rawMinute?.topicsDiscussed) && rawMinute.topicsDiscussed.length > 0
+ ? rawMinute.topicsDiscussed
+ : Array.isArray(rawMinute?.topics) && rawMinute.topics.length > 0
+ ? rawMinute.topics
+ : null;
+
+ minuteData = {
+ meetingTitle:
+ rec.meeting_type === 'kickoff'
+ ? 'Acompañamiento en Desarrollo y Tutoría Estratégica (Kickoff)'
+ : 'Acompañamiento en Desarrollo y Tutoría Estratégica',
+ motivo:
+ rawMinute?.motivo ||
+ `Sesión de relevamiento y seguimiento metodológico junto a ${clientName} (${rec.titulo || 'Diagnóstico 360°'}).`,
+ executiveSummary:
+ rawMinute?.executiveSummary ||
+ analysis?.executiveSummary ||
+ rec.resumen ||
+ `Síntesis de la sesión "${rec.titulo || 'Reunión de trabajo'}" mantenida junto al equipo de ${clientName}.`,
+ attendeesGS:
+ Array.isArray(rawMinute?.attendeesGS) && rawMinute.attendeesGS.length > 0
+ ? rawMinute.attendeesGS
+ : ['Equipo Consultora GS'],
+ attendeesClient:
+ Array.isArray(rawMinute?.attendeesClient) && rawMinute.attendeesClient.length > 0
+ ? rawMinute.attendeesClient
+ : [`Directorio ${clientName}`],
+ topics:
+ parsedTopics || [
+ {
+ title: 'Desarrollo de la Sesión',
+ intro: rec.resumen || `Principales ejes abordados junto a ${clientName}.`,
+ points: [
+ 'Revisión de situación actual, prioridades operativas y avances del proceso.',
+ ],
+ },
+ ],
+ commitments:
+ Array.isArray(rawMinute?.commitments) && rawMinute.commitments.length > 0
+ ? rawMinute.commitments
+ : [
+ {
+ responsible: `Directorio ${clientName}`,
+ task: 'Revisar acuerdos de la sesión y confirmar próximos entregables.',
+ deadline: 'Antes de la próxima sesión',
+ },
+ {
+ responsible: 'Consultora GS',
+ task: 'Consolidar avances en el expediente del cliente y preparar la siguiente reunión.',
+ deadline: 'Próxima sesión',
+ },
+ ],
+ reflection:
+ rawMinute?.methodologicalReflection ||
+ rawMinute?.reflection ||
+ `Cada encuentro consolida un norte compartido para ${clientName}, transformando la experiencia cotidiana en decisiones y procesos sostenibles.`,
+ generatedAt: new Date().toISOString(),
+ };
+
+ // Persist ONCE in Supabase so future downloads never re-run AI
+ try {
+ await (supabase.from('gobernanza_entrevistas') as any)
+ .update({
+ minutas: minuteData,
+ ...(rec.resumen ? {} : { resumen: minuteData.executiveSummary }),
+ })
+ .eq('id', rec.id);
+
+ setRecordings((prev) =>
+ prev.map((item) =>
+ item.id === rec.id
+ ? {
+ ...item,
+ minutas: minuteData,
+ resumen: item.resumen || minuteData.executiveSummary,
+ }
+ : item
+ )
+ );
+ } catch (persistErr) {
+ console.warn('[ClientRecordingsHistory] Could not persist minutas:', persistErr);
+ }
+ }
+
+ // Render official GS Minute PDF (takes ~40ms from persisted JSON) and cache the Blob
+ const { blob, fileName } = await buildOfficialMinutePdfBlob({
+ projectCode,
+ revision: '0',
+ sessionNumber: Math.max(1, recordings.length - sessionIdx),
+ shortDate,
+ clientName,
+ clientLogoUrl: clientLogoUrl || undefined,
+ meetingTitle: minuteData.meetingTitle || 'Acompañamiento en Desarrollo y Tutoría Estratégica',
+ meetingDate: meetingDateLong,
+ motivo: minuteData.motivo || `Seguimiento metodológico junto a ${clientName}.`,
+ executiveSummary: minuteData.executiveSummary || rec.resumen || '',
+ attendeesGS: Array.isArray(minuteData.attendeesGS) ? minuteData.attendeesGS : ['Equipo Consultora GS'],
+ attendeesClient: Array.isArray(minuteData.attendeesClient)
+ ? minuteData.attendeesClient
+ : [`Directorio ${clientName}`],
+ topicsDiscussed: Array.isArray(minuteData.topics)
+ ? minuteData.topics
+ : Array.isArray(minuteData.topicsDiscussed)
+ ? minuteData.topicsDiscussed
+ : [],
+ commitments: Array.isArray(minuteData.commitments) ? minuteData.commitments : [],
+ reflection: minuteData.reflection || minuteData.methodologicalReflection || '',
+ });
+
+ minuteBlobCacheRef.current[rec.id] = { blob, fileName, logoKey };
+ triggerDownloadBlob(blob, fileName);
+ } finally {
+ setExportingMinuteId(null);
+ }
+ };
 
  const formatDuration = (secs: number) => {
  const m = Math.floor((secs || 0) / 60);
@@ -699,6 +895,31 @@ export default function ClientRecordingsHistory({
  title="Continuar grabando sobre esta sesión"
  >
  <Play className="w-2.5 h-2.5 fill-white" /> Continuar
+ </button>
+
+ <button
+ type="button"
+ disabled={exportingMinuteId === rec.id}
+ onClick={() => handleDownloadOrGenerateMinute(rec, idx)}
+ className={`px-2 py-1 rounded border font-medium text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 transition-colors ${
+ hasPersistedMinute(rec)
+ ? 'border-amber-200 bg-amber-50/70 hover:bg-amber-100/70 text-amber-900'
+ : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+ }`}
+ title={
+ hasPersistedMinute(rec)
+ ? 'Descargar Minuta Oficial GS (ya generada — descarga instantánea)'
+ : 'Generar Minuta Oficial GS desde la transcripción (se genera una sola vez y queda guardada)'
+ }
+ >
+ {exportingMinuteId === rec.id ? (
+ <Loader2 className="w-3 h-3 animate-spin text-[#D87850]" />
+ ) : hasPersistedMinute(rec) ? (
+ <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+ ) : (
+ <ClipboardList className="w-3 h-3 text-[#D87850]" />
+ )}
+ {exportingMinuteId === rec.id ? 'Generando...' : 'Minuta'}
  </button>
 
  <button

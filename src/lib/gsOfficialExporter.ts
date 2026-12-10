@@ -1021,6 +1021,7 @@ export interface OfficialMinuteDocxOptions {
   sessionNumber?: number | string; // e.g. 1 -> N01
   shortDate?: string; // e.g. '25-08-26'
   clientName: string;
+  clientLogoUrl?: string;
   meetingTitle: string;
   meetingDate: string;
   motivo: string;

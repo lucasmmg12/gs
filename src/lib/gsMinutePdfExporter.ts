@@ -2,12 +2,31 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type { OfficialMinuteDocxOptions } from './gsOfficialExporter';
 
-const TERRACOTTA: [number, number, number] = [224, 123, 84]; // #E07B54 (Exact GS Minuta fill)
+const TERRACOTTA: [number, number, number] = [216, 120, 80]; // #D87850 (Exact GS Minuta fill from 26-028-LOZANOARQ)
 const CHARCOAL: [number, number, number] = [26, 26, 26];
 const MUTED: [number, number, number] = [95, 102, 114];
-const LIGHT_BG: [number, number, number] = [250, 246, 243];
-const BORDER_GRAY: [number, number, number] = [220, 224, 230];
+const BORDER_GRAY: [number, number, number] = [196, 200, 206];
 const BURGUNDY: [number, number, number] = [122, 28, 36]; // #7A1C24
+const TEAL_ACCENT: [number, number, number] = [13, 148, 136]; // #0D9488 (Powered by Grow Labs)
+
+function getDataUrlDimensions(dataUrl: string): Promise<{ w: number; h: number } | null> {
+  return new Promise((resolve) => {
+    try {
+      const img = new Image();
+      img.onload = () => resolve({ w: img.naturalWidth || img.width || 1, h: img.naturalHeight || img.height || 1 });
+      img.onerror = () => resolve(null);
+      img.src = dataUrl;
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+function detectImageFormat(dataUrl: string): 'PNG' | 'JPEG' | 'WEBP' {
+  if (/^data:image\/jpe?g/i.test(dataUrl)) return 'JPEG';
+  if (/^data:image\/webp/i.test(dataUrl)) return 'WEBP';
+  return 'PNG';
+}
 
 function sanitizeSlug(name: string): string {
   return (name || 'EJEMPLO_SAS')
@@ -55,11 +74,13 @@ export function buildMinuteOfficialFileName(
  * - Closing Reflexión box
  * - Running footer on all pages with GS contact info and "Página X de N"
  */
-export function exportOfficialMinutePdf(opts: OfficialMinuteDocxOptions): void {
+export async function buildOfficialMinutePdfBlob(
+  opts: OfficialMinuteDocxOptions
+): Promise<{ blob: Blob; fileName: string }> {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
-  const marginX = 16;
+  const marginX = 18;
   const contentW = pageW - marginX * 2;
 
   const projectCode = (opts.projectCode || '26-028').trim();
@@ -69,30 +90,43 @@ export function exportOfficialMinutePdf(opts: OfficialMinuteDocxOptions): void {
     new Date().toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' });
   const sessionTag =
     opts.sessionNumber !== undefined && String(opts.sessionNumber).trim() !== ''
-      ? ` · SESIÓN N°${String(opts.sessionNumber).replace(/\D/g, '').padStart(2, '0')}`
+      ? ` — N°${String(opts.sessionNumber).replace(/\D/g, '').padStart(2, '0')}`
       : '';
 
-  let y = 28;
+  // Pre-measure client logo if provided so aspect ratio is preserved cleanly in the top-right header
+  let logoBox: { dataUrl: string; fmt: 'PNG' | 'JPEG' | 'WEBP'; drawW: number; drawH: number } | null = null;
+  if (opts.clientLogoUrl && opts.clientLogoUrl.startsWith('data:image/')) {
+    const dims = await getDataUrlDimensions(opts.clientLogoUrl);
+    if (dims && dims.w > 0 && dims.h > 0) {
+      const maxW = 40;
+      const maxH = 14;
+      const ratio = Math.min(maxW / dims.w, maxH / dims.h);
+      logoBox = {
+        dataUrl: opts.clientLogoUrl,
+        fmt: detectImageFormat(opts.clientLogoUrl),
+        drawW: Number((dims.w * ratio).toFixed(2)),
+        drawH: Number((dims.h * ratio).toFixed(2)),
+      };
+    }
+  }
+
+  let y = 32;
 
   const ensureSpace = (neededMm: number) => {
-    if (y + neededMm > pageH - 22) {
+    if (y + neededMm > pageH - 24) {
       doc.addPage();
-      y = 26;
+      y = 30;
     }
   };
 
-  // Title
+  // Title (matches 26-028-LOZANOARQ-Minuta_de_Reunión_N01_25-08-26_Rev0.pdf)
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(16);
+  doc.setFontSize(12);
   doc.setTextColor(...CHARCOAL);
   doc.text(`MINUTA DE SEGUIMIENTO${sessionTag}`, marginX, y);
-  y += 2.5;
-  doc.setDrawColor(...TERRACOTTA);
-  doc.setLineWidth(0.9);
-  doc.line(marginX, y, marginX + 68, y);
-  y += 6;
+  y += 5;
 
-  // 1. Metadata Table (4x2)
+  // 1. Metadata Table (4x2) with right-aligned terracotta labels
   const gsAtt = opts.attendeesGS?.length ? opts.attendeesGS.join(', ') : 'Equipo Consultora GS';
   const clAtt = opts.attendeesClient?.length ? opts.attendeesClient.join(', ') : `Directorio ${clientName}`;
 
@@ -102,7 +136,7 @@ export function exportOfficialMinutePdf(opts: OfficialMinuteDocxOptions): void {
     theme: 'grid',
     styles: {
       font: 'helvetica',
-      fontSize: 9,
+      fontSize: 9.2,
       cellPadding: 3,
       lineColor: BORDER_GRAY,
       lineWidth: 0.25,
@@ -111,13 +145,14 @@ export function exportOfficialMinutePdf(opts: OfficialMinuteDocxOptions): void {
     },
     columnStyles: {
       0: {
-        cellWidth: 42,
+        cellWidth: 40,
         fillColor: TERRACOTTA,
         textColor: [255, 255, 255],
         fontStyle: 'bold',
+        halign: 'right',
       },
       1: {
-        cellWidth: contentW - 42,
+        cellWidth: contentW - 40,
         fillColor: [255, 255, 255],
       },
     },
@@ -131,27 +166,25 @@ export function exportOfficialMinutePdf(opts: OfficialMinuteDocxOptions): void {
 
   y = ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY || y + 36) + 7;
 
-  // 2. RESUMEN Block (explicit block matching 01 Pruebas Minutas)
+  // 2. RESUMEN Block (clean executive narrative matching reference PDF)
   if (opts.executiveSummary && opts.executiveSummary.trim()) {
-    ensureSpace(24);
+    ensureSpace(22);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10.5);
-    doc.setTextColor(...TERRACOTTA);
+    doc.setFontSize(10);
+    doc.setTextColor(...CHARCOAL);
     doc.text('RESUMEN', marginX, y);
-    y += 4.5;
+    y += 5;
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9.2);
+    doc.setFontSize(9.3);
     doc.setTextColor(...CHARCOAL);
-    const summaryLines = doc.splitTextToSize(opts.executiveSummary.trim(), contentW - 6);
-    const boxH = summaryLines.length * 4.4 + 6;
-    ensureSpace(boxH + 4);
-    doc.setFillColor(...LIGHT_BG);
-    doc.setDrawColor(...TERRACOTTA);
-    doc.setLineWidth(0.35);
-    doc.roundedRect(marginX, y - 1, contentW, boxH, 1.5, 1.5, 'FD');
-    doc.text(summaryLines, marginX + 3, y + 3.5);
-    y += boxH + 6;
+    const summaryLines = doc.splitTextToSize(opts.executiveSummary.trim(), contentW);
+    summaryLines.forEach((ln: string) => {
+      ensureSpace(4.8);
+      doc.text(ln, marginX, y);
+      y += 4.5;
+    });
+    y += 4;
   }
 
   // 3. Numbered Topics Discussed
@@ -247,12 +280,12 @@ export function exportOfficialMinutePdf(opts: OfficialMinuteDocxOptions): void {
     y = ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY || y + 30) + 7;
   }
 
-  // 5. Commitments Table (3 cols: Responsable | Tema a tratar | Fecha de entrega)
+  // 5. Commitments Table (LOGÍSTICA Y PRÓXIMOS PASOS — exact heading from reference PDF)
   ensureSpace(26);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10.5);
-  doc.setTextColor(...TERRACOTTA);
-  doc.text('PRÓXIMOS PASOS Y COMPROMISOS', marginX, y);
+  doc.setFontSize(10);
+  doc.setTextColor(...CHARCOAL);
+  doc.text('LOGÍSTICA Y PRÓXIMOS PASOS', marginX, y);
   y += 4;
 
   const commitments =
@@ -302,68 +335,106 @@ export function exportOfficialMinutePdf(opts: OfficialMinuteDocxOptions): void {
 
   y = ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY || y + 25) + 7;
 
-  // 6. Closing Reflection Callout
+  // 6. Closing Reflection (REFLEXIÓN DE LA SESIÓN with terracotta left accent bar, matching reference PDF p.4)
   if (opts.reflection && opts.reflection.trim()) {
-    const cleanRef = opts.reflection.replace(/^Reflexión:\s*/i, '').trim();
-    const refLines = doc.splitTextToSize(`Reflexión: ${cleanRef}`, contentW - 8);
-    const refH = refLines.length * 4.3 + 6;
-    ensureSpace(refH + 4);
-    doc.setFillColor(246, 242, 234);
-    doc.setDrawColor(...BURGUNDY);
-    doc.setLineWidth(0.35);
-    doc.roundedRect(marginX, y, contentW, refH, 1.5, 1.5, 'FD');
-    doc.setFont('helvetica', 'italic');
-    doc.setFontSize(8.8);
+    const cleanRef = opts.reflection.replace(/^Reflexión(\s+de\s+la\s+sesión)?:\s*/i, '').trim();
+    const refLines = doc.splitTextToSize(cleanRef, contentW - 7);
+    const refH = refLines.length * 4.5 + 3;
+    ensureSpace(refH + 10);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
     doc.setTextColor(...CHARCOAL);
-    doc.text(refLines, marginX + 4, y + 4.5);
+    doc.text('REFLEXIÓN DE LA SESIÓN', marginX, y);
+    y += 5;
+
+    doc.setFillColor(...TERRACOTTA);
+    doc.rect(marginX, y - 3.5, 1.2, refH, 'F');
+
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(9.2);
+    doc.setTextColor(...CHARCOAL);
+    doc.text(refLines, marginX + 5, y);
   }
 
-  // 7. Apply Institutional Header & Footer on every page
+  // 7. Apply Clean White Institutional Header (with Client Logo top-right) & Footer on every page
   const totalPages = doc.getNumberOfPages();
   for (let p = 1; p <= totalPages; p++) {
     doc.setPage(p);
 
-    // Header bar
-    doc.setFillColor(...CHARCOAL);
-    doc.rect(0, 0, pageW, 17, 'F');
-    doc.setFillColor(...TERRACOTTA);
-    doc.rect(0, 17, pageW, 1.2, 'F');
+    // Header (left: 3 italic lines matching 26-028-LOZANOARQ; right: client logo if available)
+    doc.setFont('helvetica', 'bolditalic');
+    doc.setFontSize(8.2);
+    doc.setTextColor(...CHARCOAL);
+    doc.text('MINUTA DE SEGUIMIENTO', marginX, 12.5);
 
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
-    doc.setTextColor(255, 255, 255);
-    doc.text('GS CONSULTORA', marginX, 7.5);
-
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
-    doc.setTextColor(220, 224, 230);
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(7.6);
+    doc.setTextColor(...CHARCOAL);
     doc.text(
       `${projectCode}-${clientName.toUpperCase()}-DESARROLLO Y TUTORÍA ESTRATÉGICA`,
       marginX,
-      13,
+      16.2,
     );
+    doc.text(meetingDate, marginX, 19.8);
 
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8);
-    doc.setTextColor(255, 255, 255);
-    doc.text(meetingDate, pageW - marginX, 10.5, { align: 'right' });
+    if (logoBox) {
+      try {
+        doc.addImage(
+          logoBox.dataUrl,
+          logoBox.fmt,
+          pageW - marginX - logoBox.drawW,
+          8 + (14 - logoBox.drawH) / 2,
+          logoBox.drawW,
+          logoBox.drawH,
+        );
+      } catch {
+        // ignore logo render errors
+      }
+    }
 
-    // Footer bar
+    // Footer bar (matching reference PDF + subtle Powered by Grow Labs)
     doc.setDrawColor(...BORDER_GRAY);
-    doc.setLineWidth(0.25);
-    doc.line(marginX, pageH - 14, pageW - marginX, pageH - 14);
+    doc.setLineWidth(0.2);
+    doc.line(marginX, pageH - 16, pageW - marginX, pageH - 16);
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
-    doc.setTextColor(...MUTED);
+    doc.setFontSize(7.6);
+    doc.setTextColor(...CHARCOAL);
     doc.text(
-      'GS - Consultora: Tel. 0264 - 15 559754 | 0264 - 15 4031540  ·  consultorags.com.ar',
+      'GS - Consultora: Tel. 0264 - 15 559754 | 0264 - 15 4031540',
       marginX,
-      pageH - 9,
+      pageH - 11.2,
     );
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.2);
+    doc.setTextColor(...MUTED);
+    doc.text('Visita nuestro sitio web', marginX, pageH - 7.6);
+
     doc.setFont('helvetica', 'bold');
-    doc.text(`Página ${p} de ${totalPages}`, pageW - marginX, pageH - 9, { align: 'right' });
+    doc.setFontSize(7.3);
+    doc.setTextColor(...TEAL_ACCENT);
+    doc.text('Powered by Grow Labs', pageW / 2, pageH - 9.5, { align: 'center' });
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.8);
+    doc.setTextColor(...CHARCOAL);
+    doc.text(`Página ${p} de ${totalPages}`, pageW - marginX, pageH - 9.5, { align: 'right' });
   }
 
-  doc.save(buildMinuteOfficialFileName(opts, 'pdf'));
+  const fileName = buildMinuteOfficialFileName(opts, 'pdf');
+  const blob = doc.output('blob');
+  return { blob, fileName };
+}
+
+export async function exportOfficialMinutePdf(opts: OfficialMinuteDocxOptions): Promise<void> {
+  const { blob, fileName } = await buildOfficialMinutePdfBlob(opts);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 2500);
 }
