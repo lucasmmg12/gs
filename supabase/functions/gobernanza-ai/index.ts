@@ -817,6 +817,104 @@ Devuelve EXCLUSIVAMENTE JSON válido con esta estructura exacta:
       );
     }
 
+    // 6. ADAPTADOR DE LAS 103 PREGUNTAS DEL DIAGNÓSTICO 360° POR INDUSTRIA / CLIENTE (GPT-5 Flagship server-side)
+    if (action === 'adapt_diagnostic_questions') {
+      const {
+        organization_id,
+        client_name,
+        industry,
+        consultant_prompt,
+        questions_catalog,
+        areas_catalog,
+      } = payload || {};
+
+      if (!consultant_prompt || String(consultant_prompt).trim().length < 5) {
+        return new Response(
+          JSON.stringify({ error: 'Debes ingresar un prompt o contexto de industria para analizar las preguntas.' }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+        );
+      }
+
+      const systemPrompt = `Sos Director Metodológico Senior de GS Consultora, especialista en adaptar el Cuestionario Oficial de Diagnóstico Integral 360° (11 áreas, ~103 preguntas base) a las particularidades reales de cada industria y modelo de negocio.
+
+CLIENTE: "${client_name || 'Empresa Cliente'}"
+INDUSTRIA / RUBRO: "${industry || 'PyME'}"
+INSTRUCCIONES DEL CONSULTOR: "${String(consultant_prompt).trim()}"
+
+OBJETIVO:
+Analizá el catálogo completo de preguntas actuales del Diagnóstico 360° y proponé un conjunto concreto, inteligente y accionable de adaptaciones para esta industria y cliente específico:
+- "modify": reformular una pregunta existente (targetQuestionId obligatorio) cuando su redacción actual usa terminología de otro rubro (ej. "obras/m²" para una clínica o empresa de software) o necesita foco específico del sector.
+- "add": agregar preguntas nuevas críticas para esta industria que NO están cubiertas hoy (indicando el areaId exacto de las 11 áreas oficiales, newTitle, newGuide y newKpi).
+- "remove": sugerir quitar preguntas existentes (targetQuestionId obligatorio) que NO aplican en absoluto a este rubro o modelo de negocio.
+
+REGLAS:
+1. Priorizá calidad sobre cantidad: devolvé entre 6 y 18 sugerencias de alto impacto real (combinando modify, add y remove según corresponda al prompt del consultor).
+2. Mantené siempre el rigor metodológico GS (preguntas claras, auditables, en español rioplatense profesional, que puedan calificarse en madurez 1 a 5).
+3. En "modify" y "remove", usá ÚNICAMENTE IDs numéricos reales existentes en el catálogo recibido.
+4. En "add", usá ÚNICAMENTE areaId exactos presentes en "areas_catalog".
+5. Devolvé ESTRICTAMENTE JSON válido con esta estructura exacta:
+{
+  "summary": "Síntesis ejecutiva de 2 a 3 oraciones explicando el criterio de adaptación para esta industria y cliente.",
+  "suggestions": [
+    {
+      "type": "modify" | "add" | "remove",
+      "targetQuestionId": 16,
+      "areaId": "area_2_finanzas",
+      "newTitle": "Nueva redacción de la pregunta (obligatorio en modify y add)",
+      "newGuide": "Guía breve para el consultor sobre qué evidencia buscar (obligatorio en modify y add)",
+      "newKpi": "KPI sugerido opcional",
+      "reason": "Justificación concreta de negocio/industria de por qué conviene este cambio."
+    }
+  ]
+}`;
+
+      const openaiOnlyFlagshipConfig = {
+        ...engineConfig,
+        provider: 'openai' as const,
+        openaiModel: 'gpt-5.5',
+      };
+
+      const { response: chatResponse, modelUsed, providerUsed } = await createCompletionWithCascade(
+        openai,
+        {
+          messages: [
+            { role: 'system', content: systemPrompt },
+            {
+              role: 'user',
+              content: `ÁREAS OFICIALES (areaId -> nombre):\n${JSON.stringify(areas_catalog || [])}\n\nCATÁLOGO ACTUAL DE PREGUNTAS DEL DIAGNÓSTICO 360°:\n${JSON.stringify(questions_catalog || []).slice(0, 38000)}`,
+            },
+          ],
+          response_format: { type: 'json_object' },
+        },
+        {
+          supabase,
+          engineConfig: openaiOnlyFlagshipConfig,
+          action: 'adapt_diagnostic_questions',
+          actionLabel: 'Adaptación de Preguntas 360° por Industria (GPT-5)',
+          clientName: client_name || null,
+          organizationId: organization_id || null,
+          detailSummary: `Análisis de ${(questions_catalog || []).length} preguntas del Diagnóstico 360° para "${industry || 'PyME'}" según prompt del consultor`,
+          metadata: {
+            industry: industry || null,
+            questions_analyzed: (questions_catalog || []).length,
+            prompt_preview: String(consultant_prompt).slice(0, 180),
+          },
+        }
+      );
+
+      const parsed = JSON.parse(chatResponse.choices[0].message?.content || '{}');
+      return new Response(
+        JSON.stringify({
+          success: true,
+          summary: parsed.summary || '',
+          suggestions: Array.isArray(parsed.suggestions) ? parsed.suggestions : [],
+          aiModelUsed: modelUsed,
+          providerUsed,
+        }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
+      );
+    }
+
     return new Response(JSON.stringify({ error: 'Action not recognized' }), { headers: corsHeaders, status: 400 });
 
   } catch (error: any) {

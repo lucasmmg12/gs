@@ -11,8 +11,17 @@ import {
     Loader2,
     ChevronDown,
     BookOpen,
+    Sparkles,
 } from 'lucide-react';
 import { TranscriptEvidenceDrawer } from '../TranscriptEvidenceDrawer';
+import { IndustryQuestionAdapterModal } from '../IndustryQuestionAdapterModal';
+import {
+    applyQuestionCustomizations,
+    countActiveCustomizations,
+    loadLocalQuestionCustomizations,
+    saveLocalQuestionCustomizations,
+    type DiagnosticQuestionCustomization,
+} from '../../lib/diagnosticQuestionCustomizations';
 import { DIAGNOSTIC_AREAS } from '../../data/diagnosticQuestions';
 import type { ResponseOptionValue } from '../../data/diagnosticQuestions';
 import { calculateDiagnosticScores } from '../../lib/diagnosticEngine';
@@ -89,6 +98,10 @@ export const DynamicDiagnosticForm: React.FC<DynamicDiagnosticFormProps> = ({
         quote: string;
         sourceSessionTitle?: string;
     } | null>(null);
+    const [adapterModalOpen, setAdapterModalOpen] = useState(false);
+    const [questionCustomizations, setQuestionCustomizations] = useState<DiagnosticQuestionCustomization>(
+        () => loadLocalQuestionCustomizations(client?.id)
+    );
 
     useEffect(() => {
         if (!exportMenuOpen) return;
@@ -119,6 +132,8 @@ export const DynamicDiagnosticForm: React.FC<DynamicDiagnosticFormProps> = ({
             // ignore
         }
 
+        setQuestionCustomizations(loadLocalQuestionCustomizations(client.id));
+
         async function loadFromDb() {
             try {
                 const [{ data }, cloudWs] = await Promise.all([
@@ -145,6 +160,11 @@ export const DynamicDiagnosticForm: React.FC<DynamicDiagnosticFormProps> = ({
 
                 if (cloudWs?.areaKpis) {
                     setAreaKpiValues((prev) => ({ ...prev, ...cloudWs.areaKpis }));
+                }
+
+                if (cloudWs?.questionCustomizations) {
+                    setQuestionCustomizations(cloudWs.questionCustomizations);
+                    saveLocalQuestionCustomizations(client.id, cloudWs.questionCustomizations);
                 }
 
                 if (data?.answers && typeof data.answers === 'object') {
@@ -242,13 +262,34 @@ export const DynamicDiagnosticForm: React.FC<DynamicDiagnosticFormProps> = ({
         });
     };
 
+    const handleUpdateCustomizations = (next: DiagnosticQuestionCustomization) => {
+        setQuestionCustomizations(next);
+        setDbSyncStatus('saving');
+        saveLocalQuestionCustomizations(client.id, next);
+        saveOrgWorkspaceToDb(client.id, { questionCustomizations: next }).then(() => setDbSyncStatus('synced'));
+    };
+
+    const effectiveAreas = useMemo(() => {
+        return applyQuestionCustomizations(DIAGNOSTIC_AREAS, questionCustomizations);
+    }, [questionCustomizations]);
+
+    const activeCustomizationsCount = useMemo(
+        () => countActiveCustomizations(questionCustomizations),
+        [questionCustomizations]
+    );
+
+    const effectiveTotalQuestions = useMemo(
+        () => effectiveAreas.reduce((acc, a) => acc + a.questions.length, 0),
+        [effectiveAreas]
+    );
+
     const diagnosticResults: FullDiagnosticResults = useMemo(() => {
         return calculateDiagnosticScores(answers);
     }, [answers]);
 
     const currentArea = useMemo(() => {
-        return DIAGNOSTIC_AREAS.find((a) => a.id === selectedAreaId) || DIAGNOSTIC_AREAS[0];
-    }, [selectedAreaId]);
+        return effectiveAreas.find((a) => a.id === selectedAreaId) || effectiveAreas[0];
+    }, [effectiveAreas, selectedAreaId]);
 
     return (
         <div className="space-y-4 max-w-7xl mx-auto animate-in fade-in duration-300">
@@ -259,7 +300,9 @@ export const DynamicDiagnosticForm: React.FC<DynamicDiagnosticFormProps> = ({
                         <div className="flex items-center justify-between gap-2 mb-1.5">
                             <div className="flex items-center gap-2">
                                 <span className="font-display text-xs font-bold text-[#17324D]">
-                                    {isDiagnosticClosed ? 'Diagnóstico 360° Consolidado' : 'Diagnóstico 360° (11 Áreas · 103 Preguntas)'}
+                                    {isDiagnosticClosed
+                                        ? 'Diagnóstico 360° Consolidado'
+                                        : `Diagnóstico 360° (11 Áreas · ${effectiveTotalQuestions} Preguntas)`}
                                 </span>
                                 <span className="text-[11px] font-medium text-slate-400">
                                     {dbSyncStatus === 'saving' ? 'Guardando...' : '• Guardado en BD'}
@@ -286,6 +329,25 @@ export const DynamicDiagnosticForm: React.FC<DynamicDiagnosticFormProps> = ({
                             <span className="text-[11px] font-semibold text-slate-500">IRE</span>
                             <span className="font-display text-sm font-bold text-[#0F766E]">{diagnosticResults.globalIre}%</span>
                         </div>
+
+                        <button
+                            type="button"
+                            onClick={() => setAdapterModalOpen(true)}
+                            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border shadow-2xs transition-colors cursor-pointer ${
+                                activeCustomizationsCount > 0
+                                    ? 'bg-[#F0FDFA] hover:bg-teal-100/70 text-[#0F766E] border-teal-300'
+                                    : 'bg-white hover:bg-slate-50 text-[#17324D] border-slate-200'
+                            }`}
+                            title="Ingresar un prompt para adaptar las 103 preguntas a la industria de este cliente (GPT-5)"
+                        >
+                            <Sparkles className="w-3.5 h-3.5 text-[#0D9488]" />
+                            <span>Adaptar a Industria</span>
+                            {activeCustomizationsCount > 0 && (
+                                <span className="px-1.5 py-0.2 rounded-full bg-[#0D9488] text-white text-[10px] font-bold">
+                                    {activeCustomizationsCount}
+                                </span>
+                            )}
+                        </button>
 
                         <div className="relative" ref={exportMenuRef}>
                             <button
@@ -502,10 +564,10 @@ export const DynamicDiagnosticForm: React.FC<DynamicDiagnosticFormProps> = ({
                         </span>
                     </div>
 
-                    {DIAGNOSTIC_AREAS.map((area) => {
-                        const areaScore = diagnosticResults.areaScores.find((a) => a.areaId === area.id);
-                        const isCompleted =
-                            areaScore && areaScore.answeredCount > 0 && areaScore.answeredCount === areaScore.totalQuestions;
+                    {effectiveAreas.map((area) => {
+                        const answeredInArea = area.questions.filter((q) => Boolean(answers[q.id])).length;
+                        const totalInArea = area.questions.length;
+                        const isCompleted = answeredInArea > 0 && answeredInArea === totalInArea;
                         const isSelected = selectedAreaId === area.id;
 
                         return (
@@ -532,7 +594,7 @@ export const DynamicDiagnosticForm: React.FC<DynamicDiagnosticFormProps> = ({
                                         <CheckCircle2 className={`w-4 h-4 ${isSelected ? 'text-[#14B8A6]' : 'text-emerald-600'}`} />
                                     ) : (
                                         <span className={`text-[10px] font-mono font-bold ${isSelected ? 'text-zinc-400' : 'text-zinc-500'}`}>
-                                            {areaScore?.answeredCount || 0}/{areaScore?.totalQuestions || 0}
+                                            {answeredInArea}/{totalInArea}
                                         </span>
                                     )}
                                 </div>
@@ -661,6 +723,16 @@ export const DynamicDiagnosticForm: React.FC<DynamicDiagnosticFormProps> = ({
                                         </div>
 
                                         <div className="flex items-center gap-1.5 shrink-0">
+                                            {questionCustomizations.modified?.[question.id] && (
+                                                <span className="px-2 py-0.5 bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold rounded">
+                                                    Adaptada
+                                                </span>
+                                            )}
+                                            {question.id >= 1001 && (
+                                                <span className="px-2 py-0.5 bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold rounded">
+                                                    Industria
+                                                </span>
+                                            )}
                                             {isLikertQuestion && (
                                                 <span className="px-2 py-0.5 bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold rounded">
                                                     Escala 1–5 ☐
@@ -820,6 +892,17 @@ export const DynamicDiagnosticForm: React.FC<DynamicDiagnosticFormProps> = ({
                 questionTitle={activeQuoteDrawer?.questionTitle || ''}
                 quote={activeQuoteDrawer?.quote || ''}
                 sourceSessionTitle={activeQuoteDrawer?.sourceSessionTitle}
+            />
+
+            <IndustryQuestionAdapterModal
+                isOpen={adapterModalOpen}
+                onClose={() => setAdapterModalOpen(false)}
+                clientId={client.id}
+                clientName={client.name}
+                industry={(client as any).industry || (client as any).rubro || 'PyME'}
+                effectiveAreas={effectiveAreas}
+                customizations={questionCustomizations}
+                onUpdateCustomizations={handleUpdateCustomizations}
             />
         </div>
     );
