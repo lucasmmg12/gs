@@ -233,14 +233,8 @@ export const IndustryQuestionAdapterModal: React.FC<IndustryQuestionAdapterModal
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="bg-[#17324D] text-white px-6 py-4 border-b-2 border-[#0D9488] flex items-start justify-between gap-4 shrink-0">
+        <div className="bg-[#17324D] text-white px-6 py-4 border-b-2 border-[#0D9488] flex items-center justify-between gap-4 shrink-0">
           <div>
-            <div className="flex items-center gap-2 mb-1">
-              <Sparkles className="w-4 h-4 text-[#5EEAD4]" />
-              <span className="text-[11px] font-bold uppercase tracking-wider text-teal-200">
-                Adaptación Inteligente del Cuestionario 360° · {clientName}
-              </span>
-            </div>
             <h2 className="text-base font-bold text-white">
               Personalizar las 103 Preguntas según la Industria ({industry || 'PyME'})
             </h2>
