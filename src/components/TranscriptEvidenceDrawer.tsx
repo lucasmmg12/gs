@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   Quote,
@@ -366,20 +367,20 @@ export const TranscriptEvidenceDrawer: React.FC<TranscriptEvidenceDrawerProps> =
   const highlightText = hasHighlight ? rawText.slice(activeMatch.start, activeMatch.end) : '';
   const afterText = hasHighlight ? rawText.slice(activeMatch.end) : '';
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-slate-900/25 backdrop-blur-[1.5px] transition-opacity"
+      className="fixed inset-0 z-[90] flex justify-end bg-slate-900/35 backdrop-blur-[2px] transition-opacity"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Evidencia en transcripción"
     >
       <aside
-        className="w-full max-w-xl bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col animate-in slide-in-from-right duration-200"
+        className="w-full max-w-xl bg-white h-full shadow-2xl border-l border-slate-200 sm:rounded-l-2xl overflow-hidden flex flex-col animate-in slide-in-from-right duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Navy Header */}
-        <div className="bg-[#17324D] text-white px-5 py-4 border-b-2 border-[#0D9488] shrink-0">
+        <div className="bg-gradient-to-r from-[#17324D] to-[#1F4263] text-white px-6 py-4 border-b-2 border-[#0D9488] shrink-0">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2 mb-1">
@@ -583,11 +584,12 @@ export const TranscriptEvidenceDrawer: React.FC<TranscriptEvidenceDrawerProps> =
         </div>
 
         {/* Subtle Footer */}
-        <div className="px-5 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500 shrink-0">
+        <div className="px-6 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500 shrink-0">
           <span>Presioná <kbd className="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-mono text-[10px]">Esc</kbd> para cerrar</span>
           <span className="font-semibold text-[#0D9488]">Powered by Grow Labs</span>
         </div>
       </aside>
-    </div>
+    </div>,
+    document.body
   );
 };

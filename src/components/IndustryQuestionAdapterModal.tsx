@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   Sparkles,
@@ -220,9 +221,9 @@ export const IndustryQuestionAdapterModal: React.FC<IndustryQuestionAdapterModal
     onUpdateCustomizations({ ...EMPTY_QUESTION_CUSTOMIZATION, updatedAt: new Date().toISOString() });
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-[1.5px] p-4"
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/45 backdrop-blur-[2px] p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -628,6 +629,7 @@ export const IndustryQuestionAdapterModal: React.FC<IndustryQuestionAdapterModal
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
