@@ -10,6 +10,7 @@ import {
   FileText,
   Sparkles,
   CheckCircle2,
+  Volume2,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
@@ -19,6 +20,7 @@ interface SessionTranscript {
   created_at: string;
   duracion_segundos?: number | null;
   meeting_type?: string | null;
+  audio_url?: string | null;
   transcripcion: string;
 }
 
@@ -165,6 +167,52 @@ function formatDuration(secs?: number | null): string {
   return `${m}m ${String(s).padStart(2, '0')}s`;
 }
 
+function formatClockTime(totalSeconds: number): string {
+  const safe = Math.max(0, Math.round(totalSeconds));
+  const h = Math.floor(safe / 3600);
+  const m = Math.floor((safe % 3600) / 60);
+  const s = safe % 60;
+  if (h > 0) {
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function computeQuoteTimestamp(
+  rawText: string,
+  matchStart: number,
+  durationSeconds?: number | null
+): { seconds: number; label: string; exact: boolean } | null {
+  if (matchStart < 0 || !rawText) return null;
+
+  // 1. Check for explicit timestamp markers like [01:14:22] or [14:22] within 450 chars before the quote
+  const lookback = rawText.slice(Math.max(0, matchStart - 450), matchStart + 12);
+  const regex = /\[?(\d{1,2}):(\d{2})(?::(\d{2}))?\]?/g;
+  let lastMatch: RegExpExecArray | null = null;
+  let m: RegExpExecArray | null;
+  while ((m = regex.exec(lookback)) !== null) {
+    lastMatch = m;
+  }
+  if (lastMatch) {
+    const p1 = Number(lastMatch[1]);
+    const p2 = Number(lastMatch[2]);
+    const p3 = lastMatch[3] !== undefined ? Number(lastMatch[3]) : null;
+    const secs = p3 !== null ? p1 * 3600 + p2 * 60 + p3 : p1 * 60 + p2;
+    if (!Number.isNaN(secs) && (!durationSeconds || secs <= durationSeconds + 30)) {
+      return { seconds: secs, label: formatClockTime(secs), exact: true };
+    }
+  }
+
+  // 2. Compute proportional timestamp from total recording duration
+  if (durationSeconds && durationSeconds > 0 && rawText.length > 0) {
+    const ratio = Math.min(1, Math.max(0, matchStart / rawText.length));
+    const estSeconds = Math.round(ratio * durationSeconds);
+    return { seconds: estSeconds, label: `~${formatClockTime(estSeconds)}`, exact: false };
+  }
+
+  return null;
+}
+
 export const TranscriptEvidenceDrawer: React.FC<TranscriptEvidenceDrawerProps> = ({
   isOpen,
   onClose,
@@ -178,7 +226,9 @@ export const TranscriptEvidenceDrawer: React.FC<TranscriptEvidenceDrawerProps> =
   const [loading, setLoading] = useState(false);
   const [selectedSessionId, setSelectedSessionId] = useState<string>('');
   const [manualSearch, setManualSearch] = useState('');
+  const [showAudioPlayer, setShowAudioPlayer] = useState(false);
   const matchRef = useRef<HTMLElement | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   // Close on Escape key
   useEffect(() => {
@@ -204,7 +254,7 @@ export const TranscriptEvidenceDrawer: React.FC<TranscriptEvidenceDrawerProps> =
     let cancelled = false;
     setLoading(true);
     (supabase.from('gobernanza_entrevistas') as any)
-      .select('id, titulo, created_at, duracion_segundos, meeting_type, transcripcion')
+      .select('id, titulo, created_at, duracion_segundos, meeting_type, audio_url, transcripcion')
       .eq('client_id', clientId)
       .order('created_at', { ascending: false })
       .then(({ data }: any) => {
@@ -217,6 +267,7 @@ export const TranscriptEvidenceDrawer: React.FC<TranscriptEvidenceDrawerProps> =
             created_at: String(r.created_at || ''),
             duracion_segundos: r.duracion_segundos,
             meeting_type: r.meeting_type,
+            audio_url: r.audio_url || null,
             transcripcion: String(r.transcripcion),
           }));
         transcriptsCache.set(clientId, list);
@@ -281,10 +332,36 @@ export const TranscriptEvidenceDrawer: React.FC<TranscriptEvidenceDrawerProps> =
     return () => clearTimeout(timer);
   }, [isOpen, selectedSessionId, activeMatch.start, activeMatch.end]);
 
-  if (!isOpen) return null;
-
   const rawText = activeEntry?.session.transcripcion || '';
   const hasHighlight = activeMatch.start >= 0 && activeMatch.end > activeMatch.start;
+  const quoteTimestamp = useMemo(
+    () => computeQuoteTimestamp(rawText, activeMatch.start, activeEntry?.session.duracion_segundos),
+    [rawText, activeMatch.start, activeEntry?.session.duracion_segundos]
+  );
+  const activeAudioPublicUrl = useMemo(() => {
+    const rawPath = activeEntry?.session.audio_url;
+    if (!rawPath) return null;
+    if (/^https?:\/\//i.test(rawPath)) return rawPath;
+    const { data } = supabase.storage.from('gobernanza_audios').getPublicUrl(rawPath);
+    return data?.publicUrl || null;
+  }, [activeEntry?.session.audio_url]);
+
+  if (!isOpen) return null;
+
+  const handlePlayFromTimestamp = () => {
+    setShowAudioPlayer(true);
+    setTimeout(() => {
+      if (audioRef.current && quoteTimestamp) {
+        try {
+          audioRef.current.currentTime = Math.max(0, quoteTimestamp.seconds - 3);
+          void audioRef.current.play();
+        } catch {
+          // ignore autoplay restrictions
+        }
+      }
+    }, 120);
+  };
+
   const beforeText = hasHighlight ? rawText.slice(0, activeMatch.start) : rawText;
   const highlightText = hasHighlight ? rawText.slice(activeMatch.start, activeMatch.end) : '';
   const afterText = hasHighlight ? rawText.slice(activeMatch.end) : '';
@@ -359,19 +436,60 @@ export const TranscriptEvidenceDrawer: React.FC<TranscriptEvidenceDrawerProps> =
                   Sin coincidencia literal en esta sesión
                 </span>
               )}
+              {quoteTimestamp && (
+                <span
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#17324D]/10 border border-[#17324D]/20 text-[#17324D] font-mono text-[10px] font-bold"
+                  title={
+                    quoteTimestamp.exact
+                      ? 'Marca de tiempo exacta registrada en la transcripción'
+                      : 'Minuto estimado proporcional según la duración total de la grabación'
+                  }
+                >
+                  <Clock className="w-3 h-3 text-[#0D9488]" />
+                  Minuto {quoteTimestamp.label}
+                  {activeEntry?.session.duracion_segundos
+                    ? ` / ${formatClockTime(activeEntry.session.duracion_segundos)}`
+                    : ''}
+                </span>
+              )}
             </div>
 
-            {hasHighlight && (
-              <button
-                type="button"
-                onClick={scrollToHighlight}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#17324D] hover:bg-[#0F2438] text-white text-[11px] font-semibold transition-colors cursor-pointer"
-              >
-                <LocateFixed className="w-3 h-3 text-[#5EEAD4]" />
-                Ir a la cita
-              </button>
-            )}
+            <div className="flex items-center gap-1.5">
+              {activeAudioPublicUrl && quoteTimestamp && (
+                <button
+                  type="button"
+                  onClick={handlePlayFromTimestamp}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                  title="Reproducir el audio desde este momento aproximado"
+                >
+                  <Volume2 className="w-3 h-3" />
+                  Escuchar
+                </button>
+              )}
+              {hasHighlight && (
+                <button
+                  type="button"
+                  onClick={scrollToHighlight}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#17324D] hover:bg-[#0F2438] text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                >
+                  <LocateFixed className="w-3 h-3 text-[#5EEAD4]" />
+                  Ir a la cita
+                </button>
+              )}
+            </div>
           </div>
+
+          {showAudioPlayer && activeAudioPublicUrl && (
+            <div className="pt-1">
+              <audio
+                ref={audioRef}
+                controls
+                src={activeAudioPublicUrl}
+                className="w-full h-8"
+                preload="metadata"
+              />
+            </div>
+          )}
         </div>
 
         {/* Session Selector + In-Transcript Search */}
