@@ -73,7 +73,6 @@ interface DynamicDiagnosticFormProps {
 
 export const DynamicDiagnosticForm: React.FC<DynamicDiagnosticFormProps> = ({
     client,
-    stage,
     answers,
     onAnswerChange,
     onSave,
@@ -86,7 +85,7 @@ export const DynamicDiagnosticForm: React.FC<DynamicDiagnosticFormProps> = ({
         Record<number, { answer: string; quote: string; updatedAt: string; validatedByConsultant?: boolean; sourceSessionTitle?: string }>
     >({});
     const [areaKpiValues, setAreaKpiValues] = useState<Record<string, string>>({});
-    const [dbSyncStatus, setDbSyncStatus] = useState<'synced' | 'saving'>('synced');
+    const [, setDbSyncStatus] = useState<'synced' | 'saving'>('synced');
     const [exportingExecPdf, setExportingExecPdf] = useState(false);
     const [exportingDocx360, setExportingDocx360] = useState(false);
     const [exportingOmv, setExportingOmv] = useState<'docx' | 'pdf' | null>(null);
@@ -113,8 +112,6 @@ export const DynamicDiagnosticForm: React.FC<DynamicDiagnosticFormProps> = ({
         document.addEventListener('mousedown', handleClickOutside);
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, [exportMenuOpen]);
-
-    const isDiagnosticClosed = stage === 'diagnostic_closed' || stage === 'master_plan_active';
 
     useEffect(() => {
         if (!client?.id) return;
@@ -278,11 +275,6 @@ export const DynamicDiagnosticForm: React.FC<DynamicDiagnosticFormProps> = ({
         [questionCustomizations]
     );
 
-    const effectiveTotalQuestions = useMemo(
-        () => effectiveAreas.reduce((acc, a) => acc + a.questions.length, 0),
-        [effectiveAreas]
-    );
-
     const diagnosticResults: FullDiagnosticResults = useMemo(() => {
         return calculateDiagnosticScores(answers);
     }, [answers]);
@@ -297,17 +289,7 @@ export const DynamicDiagnosticForm: React.FC<DynamicDiagnosticFormProps> = ({
             <div className="bg-white border border-slate-200 rounded-2xl px-5 py-4 shadow-xs">
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-2 mb-1.5">
-                            <div className="flex items-center gap-2">
-                                <span className="font-display text-xs font-bold text-[#17324D]">
-                                    {isDiagnosticClosed
-                                        ? 'Diagnóstico 360° Consolidado'
-                                        : `Diagnóstico 360° (11 Áreas · ${effectiveTotalQuestions} Preguntas)`}
-                                </span>
-                                <span className="text-[11px] font-medium text-slate-400">
-                                    {dbSyncStatus === 'saving' ? 'Guardando...' : '• Guardado en BD'}
-                                </span>
-                            </div>
+                        <div className="flex items-center justify-end gap-2 mb-1.5">
                             <span className="font-display text-xs font-bold text-[#0D9488] shrink-0">
                                 {diagnosticResults.totalAnswered} / {diagnosticResults.totalQuestions} ({diagnosticResults.progressPercentage}%)
                             </span>
