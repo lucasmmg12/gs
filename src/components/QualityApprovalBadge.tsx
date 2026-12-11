@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ShieldAlert, CheckCircle2, Send, UserCheck, ChevronDown } from 'lucide-react';
+import { ShieldAlert, CheckCircle2, UserCheck, ChevronDown } from 'lucide-react';
 
 export type ApprovalStatus = 'draft_review' | 'approved_published';
 
@@ -34,7 +34,6 @@ export const QualityApprovalBadge: React.FC<QualityApprovalBadgeProps> = ({
  audit,
  onStatusChange,
  clientName,
- onSendWhatsApp,
 }) => {
  const [showConfig, setShowConfig] = useState(false);
  const [leader, setLeader] = useState(audit.leaderConsultant || AVAILABLE_CONSULTANTS[0]);
@@ -117,17 +116,6 @@ export const QualityApprovalBadge: React.FC<QualityApprovalBadgeProps> = ({
  Firma & Auditoría
  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showConfig ? 'rotate-180' : ''}`} />
  </button>
-
- {isApproved && onSendWhatsApp && (
- <button
- type="button"
- onClick={onSendWhatsApp}
- className="px-3 py-1.5 bg-[#EDF3F8] hover:bg-slate-200/70 text-[#17324D] rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
- >
- <Send className="w-3.5 h-3.5 text-[#0D9488]" />
- Enviar WhatsApp
- </button>
- )}
 
  <button
  type="button"

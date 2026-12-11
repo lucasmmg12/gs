@@ -15,7 +15,8 @@ import { resizeImageFileToLogoDataUrl, saveClientLogo } from '../lib/clientLogoH
 
 export default function Dashboard() {
     const [clientsCount, setClientsCount] = useState(0);
-    const [meetingsCount, setMeetingsCount] = useState(0);
+    const [avgIme10, setAvgIme10] = useState<number | null>(null);
+    const [sessionsCount, setSessionsCount] = useState(0);
     const [minutesCount, setMinutesCount] = useState(0);
     const [clients, setClients] = useState<any[]>([]);
     const [uploadingLogoId, setUploadingLogoId] = useState<string | null>(null);
@@ -24,7 +25,7 @@ export default function Dashboard() {
         if (!file) return;
         setUploadingLogoId(orgId);
         try {
-            const dataUrl = await resizeImageFileToLogoDataUrl(file, 256);
+            const dataUrl = await resizeImageFileToLogoDataUrl(file, 420);
             const res = await saveClientLogo(orgId, dataUrl);
             if (res.ok) {
                 setClients((prev) => prev.map((c) => (c.id === orgId ? { ...c, logo_url: dataUrl } : c)));
@@ -39,23 +40,60 @@ export default function Dashboard() {
     };
 
     const fetchDashboardStats = async () => {
-        const { data: orgs } = await supabase.from('organizations').select('*').order('name');
+        const [{ data: orgs }, { data: diagRows }, { data: interviews }] = await Promise.all([
+            supabase.from('organizations').select('*').order('name'),
+            (supabase.from('diagnostic_responses') as any)
+                .select('organization_id, ime_score, created_at')
+                .order('created_at', { ascending: false }),
+            (supabase.from('gobernanza_entrevistas') as any).select('id, minutas'),
+        ]);
+
         if (orgs) {
             setClientsCount(orgs.length);
             setClients(orgs);
         }
 
-        const { count: mtgCount } = await supabase
-            .from('meetings')
-            .select('*', { count: 'exact', head: true });
-        setMeetingsCount(mtgCount || 0);
+        // Compute real average IME (0..10) using the latest diagnostic_response per organization
+        if (Array.isArray(diagRows) && diagRows.length > 0) {
+            const latestByOrg = new Map<string, number>();
+            for (const row of diagRows) {
+                const orgId = String(row.organization_id || '');
+                const score = Number(row.ime_score);
+                if (orgId && !latestByOrg.has(orgId) && Number.isFinite(score) && score > 0) {
+                    latestByOrg.set(orgId, score);
+                }
+            }
+            if (latestByOrg.size > 0) {
+                const values = Array.from(latestByOrg.values());
+                const avgPct = values.reduce((a, b) => a + b, 0) / values.length;
+                setAvgIme10(Number((avgPct / 10).toFixed(1)));
+            } else {
+                setAvgIme10(null);
+            }
+        } else {
+            setAvgIme10(null);
+        }
 
-        const { count: minCount } = await supabase
-            .from('minutes')
-            .select('*', { count: 'exact', head: true })
-            .eq('status', 'draft');
-        setMinutesCount(minCount || 0);
+        const interviewList = Array.isArray(interviews) ? interviews : [];
+        setSessionsCount(interviewList.length);
+        const generatedMinutes = interviewList.filter((i: any) => {
+            const m = i?.minutas;
+            return m && typeof m === 'object' && (m.executiveSummary || (Array.isArray(m.topics) && m.topics.length > 0));
+        }).length;
+        setMinutesCount(generatedMinutes);
     };
+
+    const industryBreakdown = (() => {
+        const counts = new Map<string, number>();
+        clients.forEach((c) => {
+            const ind = String(c.industry || 'Sin rubro asignado').trim();
+            counts.set(ind, (counts.get(ind) || 0) + 1);
+        });
+        const total = Math.max(1, clients.length);
+        return Array.from(counts.entries())
+            .map(([name, count]) => ({ name, count, pct: Math.round((count / total) * 100) }))
+            .sort((a, b) => b.count - a.count);
+    })();
 
     useEffect(() => {
         fetchDashboardStats();
@@ -80,7 +118,7 @@ export default function Dashboard() {
                         <div>
                             <p className="text-xs font-medium text-slate-500">Empresas Activas</p>
                             <p className="font-display text-3xl font-bold text-[#17324D] mt-1.5" data-numeric="true">
-                                {clientsCount || 3}
+                                {clientsCount}
                             </p>
                         </div>
                         <div className="h-10 w-10 rounded-xl bg-[#EDF3F8] text-[#17324D] flex items-center justify-center">
@@ -94,7 +132,8 @@ export default function Dashboard() {
                         <div>
                             <p className="text-xs font-medium text-slate-500">Madurez Promedio (IME)</p>
                             <p className="font-display text-3xl font-bold text-[#0D9488] mt-1.5" data-numeric="true">
-                                5.8 <span className="text-sm font-medium text-slate-400">/ 10</span>
+                                {avgIme10 !== null ? avgIme10 : '—'}{' '}
+                                {avgIme10 !== null && <span className="text-sm font-medium text-slate-400">/ 10</span>}
                             </p>
                         </div>
                         <div className="h-10 w-10 rounded-xl bg-[#F0FDFA] text-[#0D9488] flex items-center justify-center">
@@ -108,7 +147,7 @@ export default function Dashboard() {
                         <div>
                             <p className="text-xs font-medium text-slate-500">Sesiones Grabadas</p>
                             <p className="font-display text-3xl font-bold text-[#17324D] mt-1.5" data-numeric="true">
-                                {meetingsCount || 8}
+                                {sessionsCount}
                             </p>
                         </div>
                         <div className="h-10 w-10 rounded-xl bg-[#EDF3F8] text-[#17324D] flex items-center justify-center">
@@ -120,9 +159,9 @@ export default function Dashboard() {
                 <div className="figma-card figma-card-hover p-5">
                     <div className="flex items-start justify-between">
                         <div>
-                            <p className="text-xs font-medium text-slate-500">Minutas en Revisión</p>
+                            <p className="text-xs font-medium text-slate-500">Minutas Generadas</p>
                             <p className="font-display text-3xl font-bold text-[#17324D] mt-1.5" data-numeric="true">
-                                {minutesCount || 1}
+                                {minutesCount}
                             </p>
                         </div>
                         <div className="h-10 w-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
@@ -131,6 +170,43 @@ export default function Dashboard() {
                     </div>
                 </div>
             </div>
+
+            {/* Distribución de Cartera por Industria */}
+            {industryBreakdown.length > 0 && (
+                <div className="figma-card p-5 space-y-3">
+                    <div className="flex items-center justify-between">
+                        <h2 className="font-display text-sm font-bold text-[#17324D]">
+                            Distribución de Cartera por Industria
+                        </h2>
+                        <span className="text-xs font-medium text-slate-400">
+                            {industryBreakdown.length} {industryBreakdown.length === 1 ? 'sector activo' : 'sectores activos'}
+                        </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        {industryBreakdown.map((item) => (
+                            <div
+                                key={item.name}
+                                className="p-3 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-1.5"
+                            >
+                                <div className="flex items-center justify-between gap-2 text-xs">
+                                    <span className="font-semibold text-[#17324D] truncate" title={item.name}>
+                                        {item.name}
+                                    </span>
+                                    <span className="font-mono font-bold text-[#0D9488] shrink-0">
+                                        {item.count} ({item.pct}%)
+                                    </span>
+                                </div>
+                                <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                                    <div
+                                        className="h-full bg-[#0D9488] rounded-full transition-all duration-500"
+                                        style={{ width: `${item.pct}%` }}
+                                    />
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
 
             {/* Portfolio Bento Table */}
             <div className="figma-card overflow-hidden">
