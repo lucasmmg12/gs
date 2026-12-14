@@ -46,6 +46,7 @@ export default function ClientRecordingsHistory({
  const [exportingMinuteId, setExportingMinuteId] = useState<string | null>(null);
  const [clientLogoUrl, setClientLogoUrl] = useState<string | null>(null);
  const minuteBlobCacheRef = useRef<Record<string, { blob: Blob; fileName: string; logoKey: string }>>({});
+ const bgPreGeneratingRef = useRef<Set<string>>(new Set());
 
  const fetchRecordings = async () => {
  setLoading(true);
@@ -105,6 +106,88 @@ export default function ClientRecordingsHistory({
  (Array.isArray(m.topicsDiscussed) && m.topicsDiscussed.length > 0)
  );
  };
+
+ // Pre-generación silenciosa en segundo plano para cualquier grabación nueva que aún no tenga minuta guardada
+ useEffect(() => {
+ if (!clientId || recordings.length === 0) return;
+ const nextMissing = recordings.find((r) => {
+ const hasText = String(r.transcripcion || r.transcripcion_raw || '').trim().length > 50;
+ return hasText && !hasPersistedMinute(r) && !bgPreGeneratingRef.current.has(r.id);
+ });
+ if (!nextMissing) return;
+
+ bgPreGeneratingRef.current.add(nextMissing.id);
+ const rawT = String(nextMissing.transcripcion || nextMissing.transcripcion_raw || '').trim();
+ const sample =
+ rawT.length > 24000
+ ? `${rawT.slice(0, 8000)}\n[...]\n${rawT.slice(Math.floor(rawT.length / 2 - 4000), Math.floor(rawT.length / 2 + 4000))}\n[...]\n${rawT.slice(-8000)}`
+ : rawT;
+
+ supabase.functions
+ .invoke('gobernanza-ai', {
+ body: {
+ action: 'analyze_transcript_100',
+ payload: {
+ organization_id: clientId,
+ client_name: clientName,
+ meeting_title: nextMissing.titulo || `Sesión — ${clientName}`,
+ duration_seconds: nextMissing.duracion_segundos || 1800,
+ transcript: sample,
+ catalog: [],
+ skip_minute: false,
+ },
+ },
+ })
+ .then(async ({ data }) => {
+ const rawMin = data?.analysis?.minute || data?.minute;
+ if (!rawMin) return;
+ const parsedTopics =
+ Array.isArray(rawMin.topicsDiscussed) && rawMin.topicsDiscussed.length > 0
+ ? rawMin.topicsDiscussed
+ : Array.isArray(rawMin.topics) && rawMin.topics.length > 0
+ ? rawMin.topics
+ : [];
+ const minuteData = {
+ meetingTitle:
+ nextMissing.meeting_type === 'kickoff'
+ ? 'Acompañamiento en Desarrollo y Tutoría Estratégica (Kickoff)'
+ : 'Acompañamiento en Desarrollo y Tutoría Estratégica',
+ motivo:
+ rawMin.motivo ||
+ `Sesión de relevamiento y seguimiento metodológico junto a ${clientName} (${nextMissing.titulo || 'Diagnóstico 360°'}).`,
+ executiveSummary:
+ rawMin.executiveSummary ||
+ nextMissing.resumen ||
+ `Síntesis de la sesión "${nextMissing.titulo || 'Reunión'}" con ${clientName}.`,
+ attendeesGS:
+ Array.isArray(rawMin.attendeesGS) && rawMin.attendeesGS.length > 0
+ ? rawMin.attendeesGS
+ : ['Equipo Consultora GS'],
+ attendeesClient:
+ Array.isArray(rawMin.attendeesClient) && rawMin.attendeesClient.length > 0
+ ? rawMin.attendeesClient
+ : [`Directorio ${clientName}`],
+ topics: parsedTopics,
+ commitments: Array.isArray(rawMin.commitments) ? rawMin.commitments : [],
+ reflection: rawMin.methodologicalReflection || rawMin.reflection || '',
+ generatedAt: new Date().toISOString(),
+ };
+ await (supabase.from('gobernanza_entrevistas') as any)
+ .update({
+ minutas: minuteData,
+ ...(nextMissing.resumen ? {} : { resumen: minuteData.executiveSummary }),
+ })
+ .eq('id', nextMissing.id);
+ setRecordings((prev) =>
+ prev.map((item) =>
+ item.id === nextMissing.id
+ ? { ...item, minutas: minuteData, resumen: item.resumen || minuteData.executiveSummary }
+ : item
+ )
+ );
+ })
+ .catch(() => {});
+ }, [clientId, clientName, recordings]);
 
  const triggerDownloadBlob = (blob: Blob, fileName: string) => {
  const url = URL.createObjectURL(blob);
@@ -875,8 +958,8 @@ export default function ClientRecordingsHistory({
  {formatDuration(rec.duracion_segundos)}
  </span>
  </td>
- <td className="py-1.5 px-2.5 whitespace-nowrap text-right">
- <div className="inline-flex items-center gap-1.5">
+ <td className="py-1.5 px-2 whitespace-nowrap text-right">
+ <div className="inline-flex items-center gap-1">
  <button
  type="button"
  onClick={async () => {
@@ -891,7 +974,7 @@ export default function ClientRecordingsHistory({
  });
  navigate(`/clients/${clientId}/meetings/live`);
  }}
- className="px-2 py-1 rounded bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+ className="px-2 py-1 rounded bg-[#0D9488] hover:bg-[#0F766E] text-white font-semibold text-[10.5px] inline-flex items-center gap-1 cursor-pointer"
  title="Continuar grabando sobre esta sesión"
  >
  <Play className="w-2.5 h-2.5 fill-white" /> Continuar
@@ -901,7 +984,7 @@ export default function ClientRecordingsHistory({
  type="button"
  disabled={exportingMinuteId === rec.id}
  onClick={() => handleDownloadOrGenerateMinute(rec, idx)}
- className={`px-2 py-1 rounded border font-medium text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 transition-colors ${
+ className={`px-2 py-1 rounded border font-medium text-[10.5px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 transition-colors ${
  hasPersistedMinute(rec)
  ? 'border-amber-200 bg-amber-50/70 hover:bg-amber-100/70 text-amber-900'
  : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
@@ -925,7 +1008,7 @@ export default function ClientRecordingsHistory({
  <button
  disabled={exportingPdfId === rec.id}
  onClick={() => handleExportPDF(rec)}
- className="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+ className="px-1.5 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-[10.5px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
  title="Descargar PDF con insights y preguntas del Diagnóstico 360° respondidas"
  >
  {exportingPdfId === rec.id ? (
@@ -933,14 +1016,14 @@ export default function ClientRecordingsHistory({
  ) : (
  <Download className="w-3 h-3 text-[#0D9488]" />
  )}
- {exportingPdfId === rec.id ? 'Generando...' : 'PDF'}
+ {exportingPdfId === rec.id ? '...' : 'PDF'}
  </button>
 
  <button
  type="button"
  disabled={!(rec.transcripcion || rec.transcripcion_raw || '').trim()}
  onClick={() => handleDownloadTranscriptTxt(rec)}
- className="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+ className="px-1.5 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-[10.5px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
  title="Descargar transcripción completa en texto plano (.TXT)"
  >
  <FileText className="w-3 h-3 text-slate-500" />
