@@ -557,7 +557,7 @@ export default function ClientPortalPage({ roleInfo, session }: ClientPortalPage
  Acceso Restringido a Otra Organización
  </h2>
  <p className="text-xs text-slate-600 leading-relaxed">
- Por política estricta de confidencialidad de <strong>Estudio GS</strong>, cada cliente tiene acceso única y exclusivamente a su propio expediente corporativo.
+ Por política estricta de confidencialidad de <strong>Consultora GS</strong>, cada cliente tiene acceso única y exclusivamente a su propio expediente corporativo.
  </p>
  <div className="pt-2 flex flex-col gap-2">
  {allowedOrgId && (
@@ -719,7 +719,7 @@ export default function ClientPortalPage({ roleInfo, session }: ClientPortalPage
  </div>
  </div>
 
- <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
+ <div className="w-full p-4 sm:p-6 lg:p-8">
  <ClientPortalView
  client={client}
  results={results || ({} as any)}

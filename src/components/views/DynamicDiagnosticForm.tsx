@@ -284,7 +284,7 @@ export const DynamicDiagnosticForm: React.FC<DynamicDiagnosticFormProps> = ({
     }, [effectiveAreas, selectedAreaId]);
 
     return (
-        <div className="space-y-4 max-w-7xl mx-auto animate-in fade-in duration-300">
+        <div className="space-y-4 w-full animate-in fade-in duration-300">
             {/* Barra Única y Compacta: Progreso + IME/IRE + Exportación + Estado de Publicación */}
             <div className="bg-white border border-slate-200 rounded-2xl px-5 py-4 shadow-xs">
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -538,8 +538,8 @@ export const DynamicDiagnosticForm: React.FC<DynamicDiagnosticFormProps> = ({
             </div>
 
             {/* Panel de 11 Áreas + Preguntas Híbridas (Texto Libre + Puntaje) + Tabla de KPIs Editable */}
-            <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-                <div className="lg:col-span-1 space-y-1.5 bg-white p-3.5 rounded-2xl border-2 border-zinc-900 shadow-sm h-fit">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div className="lg:col-span-3 xl:col-span-2 space-y-1.5 bg-white p-3 rounded-2xl border border-slate-200 shadow-2xs h-fit">
                     <div className="px-2 py-1 mb-2 border-b border-zinc-200 flex items-center justify-between">
                         <span className="font-display text-xs font-bold text-zinc-900 ">
                             11 Áreas Oficiales GS (Rev10)
@@ -585,7 +585,7 @@ export const DynamicDiagnosticForm: React.FC<DynamicDiagnosticFormProps> = ({
                     })}
                 </div>
 
-                <div className="lg:col-span-3 bg-white p-6 rounded-2xl border-2 border-zinc-900 shadow-sm space-y-6">
+                <div className="lg:col-span-9 xl:col-span-10 bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-5">
                     <div className="border-b-2 border-zinc-100 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div>
                             <div className="flex items-center gap-2">
@@ -678,11 +678,11 @@ export const DynamicDiagnosticForm: React.FC<DynamicDiagnosticFormProps> = ({
                             return (
                                 <div
                                     key={question.id}
-                                    className={`p-5 rounded-xl border-2 transition-all ${isSubquestion
-                                            ? 'bg-zinc-50 border-red-400 ml-6 border-l-4 border-l-[#0D9488]'
+                                    className={`p-4 sm:p-5 rounded-xl border transition-all ${isSubquestion
+                                            ? 'bg-slate-50/70 border-teal-200 ml-6 border-l-4 border-l-[#0D9488]'
                                             : selectedValue || qualitativeMap[question.id]?.answer
-                                                ? 'bg-white border-zinc-900 shadow-xs'
-                                                : 'bg-zinc-50 border-dashed border-zinc-300'
+                                                ? 'bg-white border-slate-200 shadow-2xs'
+                                                : 'bg-slate-50/60 border-dashed border-slate-300'
                                         }`}
                                 >
                                     <div className="flex items-start justify-between gap-3 mb-3">

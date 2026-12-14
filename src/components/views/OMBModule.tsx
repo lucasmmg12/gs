@@ -288,7 +288,7 @@ La empresa factura más de $2.5M USD anuales con un margen neto superior al 18%,
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(9);
         doc.setTextColor(94, 234, 212);
-        doc.text('ESTUDIO GS CONSULTORA · OBJETIVO MATERIAL VISUALIZADO (OMV)', marginX, 13);
+        doc.text('CONSULTORA GS · OBJETIVO MATERIAL VISUALIZADO (OMV)', marginX, 13);
 
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(16);
@@ -447,7 +447,7 @@ La empresa factura más de $2.5M USD anuales con un margen neto superior al 18%,
     };
 
     return (
-        <div className="space-y-6 max-w-7xl mx-auto animate-in fade-in duration-300 pb-12">
+        <div className="space-y-6 w-full pb-12">
             <StepAssistantBanner
                 roleBadge="Consultor GS · Etapa 1"
                 stepTitle="Kickoff, OMV en Tiempo Presente y 8 Valores TARGET CVA"

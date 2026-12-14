@@ -148,7 +148,7 @@ export const RelevamientoPropuestaModule: React.FC<RelevamientoPropuestaModulePr
  <div className="space-y-1.5 max-w-3xl">
  <div className="flex flex-wrap items-center gap-2">
  <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold ">
- Etapa 0 · Uso Interno Estudio GS (Oculto al Cliente)
+ Etapa 0 · Uso Interno Consultora GS (Oculto al Cliente)
  </span>
  <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-mono text-[10px] font-bold">
  Proyecto GS: {state.projectCode || '00-000'}

@@ -515,7 +515,7 @@ export default function ClientMeetingSession({
   // ============================================================================
   if (step === 'capture') {
     return (
-      <div className="max-w-4xl mx-auto space-y-6 animate-in fade-in duration-300 pb-16">
+      <div className="w-full space-y-6 animate-in fade-in duration-300 pb-16">
         {/* Top Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border-2 border-zinc-900 shadow-sm">
           <div className="flex items-center gap-3">
@@ -871,7 +871,7 @@ export default function ClientMeetingSession({
   const answeredIds = new Set(autoSuggestions.map(s => s.questionId));
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6 animate-in fade-in duration-300 pb-16">
+    <div className="w-full space-y-6 animate-in fade-in duration-300 pb-16">
       {/* Top Action Header */}
       <div className="bg-white p-5 sm:p-6 rounded-2xl border-2 border-zinc-900 shadow-sm space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">

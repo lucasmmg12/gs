@@ -126,7 +126,7 @@ export default function MeetingDetail() {
             motivo:
                 minuteContent.cabecera?.motivo ||
                 minuteContent.CABECERA?.MOTIVO ||
-                'Seguimiento de avances e implementación metodológica Estudio GS',
+                'Seguimiento de avances e implementación metodológica Consultora GS',
             executiveSummary: minuteContent.resumen_ejecutivo || minuteContent.RESUMEN || undefined,
             attendeesGS: minuteContent.cabecera?.asistentes_gs || ['Equipo Consultor GS'],
             attendeesClient: minuteContent.cabecera?.asistentes_cliente || [orgName],
@@ -151,7 +151,7 @@ export default function MeetingDetail() {
     };
 
     return (
-        <div className="space-y-6 max-w-5xl mx-auto pb-16">
+        <div className="space-y-6 w-full pb-16">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-gray-200 pb-5">
                 <div className="flex items-center gap-4">
                     <Link

@@ -69,7 +69,7 @@ export default function GrowyChat({ activeClientId, activeClientName, roleMode =
  content:
  roleMode === 'client'
  ? `¡Hola! Soy **Growy**, el copiloto ejecutivo exclusivo de **${activeClientName || 'tu organización'}**.\n\nEstoy conectado en vivo a tu expediente validado en Base de Datos para asistirte paso a paso:\n• 🎯 **Visión OMV & 8 Targets CVA**: Tu norte estratégico a 3 años.\n• 📊 **Pentágono, IME e IRE**: Interpretación clara de tu madurez y riesgos.\n• ✅ **Autogestión**: Cómo reportar avances de tareas, subir documentos, completar tu autoevaluación mensual y preparar tus reuniones clave con IA.\n\n¿En qué paso te ayudo hoy?`
- : `¡Hola! Soy **Growy**, tu copiloto metodológico de **Estudio GS (Manual Operativo v3.0)**.\n\nEstoy entrenado con todo el flujo **Consultor + Portal Cliente** y conectado a Supabase:\n• 🧭 **Ciclo Completo Etapas 0 a 4**: Relevamiento Comercial → Kickoff & OMV (8 KPIs CVA) → Diagnóstico 360° (Audio Texto Plano) → Matrices IME/IRE → Master Plan.\n• 📐 **Puente \`AVANCE-EJES\`**: Coherencia matemática \`MPE ↔ PENT-PE\` (±0,5 pp) y validación de avances del cliente.\n• 📑 **4 Entregables Oficiales**: Workbook Excel de **6 hojas con fórmulas** (\`.XLSX\`) + Minuta, Diagnóstico 360° y Brief en Word (\`.DOCX\`).\n\nTocá un acceso rápido o preguntame sobre cualquier paso.`,
+ : `¡Hola! Soy **Growy**, tu copiloto metodológico de **Consultora GS (Manual Operativo v3.0)**.\n\nEstoy entrenado con todo el flujo **Consultor + Portal Cliente** y conectado a Supabase:\n• 🧭 **Ciclo Completo Etapas 0 a 4**: Relevamiento Comercial → Kickoff & OMV (8 KPIs CVA) → Diagnóstico 360° (Audio Texto Plano) → Matrices IME/IRE → Master Plan.\n• 📐 **Puente \`AVANCE-EJES\`**: Coherencia matemática \`MPE ↔ PENT-PE\` (±0,5 pp) y validación de avances del cliente.\n• 📑 **4 Entregables Oficiales**: Workbook Excel de **6 hojas con fórmulas** (\`.XLSX\`) + Minuta, Diagnóstico 360° y Brief en Word (\`.DOCX\`).\n\nTocá un acceso rápido o preguntame sobre cualquier paso.`,
  },
  ]);
  const [input, setInput] = useState('');
@@ -277,7 +277,7 @@ export default function GrowyChat({ activeClientId, activeClientName, roleMode =
  IA + Cloud BD
  </span>
  </div>
- <p className="text-[11px] text-slate-300">Estudio GS · Asistente Metodológico</p>
+ <p className="text-[11px] text-slate-300">Consultora GS · Asistente Metodológico</p>
  </div>
  </div>
  <div className="flex items-center gap-1">

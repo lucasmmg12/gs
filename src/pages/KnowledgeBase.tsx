@@ -61,7 +61,7 @@ export default function KnowledgeBase() {
     };
 
     return (
-        <div className="space-y-6 max-w-7xl mx-auto pb-16">
+        <div className="space-y-6 w-full pb-16">
             {/* Header Principal */}
             <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-5">
                 <div>

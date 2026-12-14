@@ -225,13 +225,13 @@ export const SettingsPrompts: React.FC = () => {
  };
 
  return (
- <div className="max-w-7xl mx-auto space-y-6 pb-12">
+ <div className="w-full space-y-6 pb-12">
  {/* Header */}
  <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
  <div className="space-y-1">
  <div className="flex items-center gap-2">
  <span className="px-2.5 py-0.5 rounded-full bg-[#EDF3F8] text-[#17324D] text-[10px] font-bold border border-[#CBD5E1]">
- Exclusivo Consultores Estudio GS
+ Exclusivo Consultores Consultora GS
  </span>
  <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold ">
  Sistema Metodológico PyME 2.0
@@ -658,7 +658,7 @@ export const SettingsPrompts: React.FC = () => {
  type="button"
  onClick={handleRestoreFactoryPrompt}
  className="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
- title="Restaurar prompt oficial de fábrica Estudio GS"
+ title="Restaurar prompt oficial de fábrica Consultora GS"
  >
  <RotateCcw className="w-3.5 h-3.5" />
  Restaurar Base GS

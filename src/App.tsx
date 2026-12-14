@@ -122,7 +122,7 @@ function App() {
  }, []);
 
  if (loading) {
- return <GrowLabsSplash message="Cargando Estudio GS..." />;
+ return <GrowLabsSplash message="Cargando Consultora GS..." />;
  }
 
  const isClientUser = session && roleInfo?.role === 'client';

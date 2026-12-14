@@ -142,7 +142,7 @@ export default function Layout({ roleInfo }: { roleInfo?: UserRoleInfo | null })
         if (p.startsWith('/settings')) return ['Gobierno IA', 'Prompts & Motor IA'];
         if (p.startsWith('/users')) return ['Administración', 'Equipo Consultor'];
         if (p.startsWith('/meetings')) return ['Workspace', 'Sesiones & Minutas'];
-        return ['Workspace', 'Estudio GS'];
+        return ['Workspace', 'Consultora GS'];
     }, [location.pathname, activeClientId, activeClientObj]);
 
     const filteredSpotlightClients = useMemo(() => {
@@ -183,7 +183,7 @@ export default function Layout({ roleInfo }: { roleInfo?: UserRoleInfo | null })
                         {(!collapsed || sidebarOpen) && (
                             <div className="flex flex-col truncate">
                                 <span className="font-display text-sm font-bold tracking-tight text-[#17324D] leading-none">
-                                    Estudio GS
+                                    Consultora GS
                                 </span>
                                 <span className="text-[10px] font-medium text-[#0D9488] mt-1 ">
                                     Grow Labs Suite
@@ -385,7 +385,7 @@ export default function Layout({ roleInfo }: { roleInfo?: UserRoleInfo | null })
                                 askGrowyContextual(
                                     activeClientObj
                                         ? `Resumen rápido del expediente de ${activeClientObj.name} y próximos pasos.`
-                                        : '¿En qué me podés asistir hoy dentro de la plataforma Estudio GS?'
+                                        : '¿En qué me podés asistir hoy dentro de la plataforma Consultora GS?'
                                 )
                             }
                             className="btn-nordic-primary px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer"

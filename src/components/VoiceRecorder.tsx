@@ -40,7 +40,7 @@ export default function VoiceRecorder({ onBack }: { currentUser?: any; onBack?: 
  }
 
  return (
- <div className="max-w-5xl mx-auto space-y-4">
+ <div className="w-full space-y-4">
  {clients.length > 1 && (
  <div className="bg-white p-4 rounded-2xl border-2 border-zinc-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
  <div className="flex items-center gap-2">

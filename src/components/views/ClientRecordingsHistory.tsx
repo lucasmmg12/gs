@@ -438,7 +438,7 @@ export default function ClientRecordingsHistory({
  doc.setFont('helvetica', 'bold');
  doc.setFontSize(8.5);
  doc.setTextColor(94, 234, 212);
- doc.text('ESTUDIO GS CONSULTORA · INFORME DE SESIÓN, INSIGHTS Y DIAGNÓSTICO 360°', marginX, 12);
+ doc.text('CONSULTORA GS · INFORME DE SESIÓN, INSIGHTS Y DIAGNÓSTICO 360°', marginX, 12);
 
  doc.setFont('helvetica', 'bold');
  doc.setFontSize(15);
@@ -704,7 +704,7 @@ export default function ClientRecordingsHistory({
  : 'Diagnóstico 360°';
 
  const content = [
- 'ESTUDIO GS CONSULTORA · TRANSCRIPCIÓN COMPLETA DE SESIÓN',
+ 'CONSULTORA GS · TRANSCRIPCIÓN COMPLETA DE SESIÓN',
  '========================================================================',
  `Empresa Cliente : ${clientName}`,
  `Sesión          : ${rec.titulo || 'Sesión grabada'}`,

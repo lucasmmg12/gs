@@ -113,7 +113,7 @@ export default function Clients() {
         if (!createdCredentials) return;
         const loginUrl = `${window.location.origin}/login`;
         const msg = [
-            `Bienvenido al Portal Ejecutivo de Estudio GS — ${createdCredentials.orgName}`,
+            `Bienvenido al Portal Ejecutivo de Consultora GS — ${createdCredentials.orgName}`,
             ``,
             `🔗 Acceso: ${loginUrl}`,
             `📌 Pestaña: Portal Clientes → Correo Corporativo`,
@@ -279,7 +279,7 @@ export default function Clients() {
     );
 
     return (
-        <div className="space-y-6 max-w-7xl mx-auto">
+        <div className="space-y-6 w-full">
             <StepAssistantBanner
                 roleBadge="Consultor GS · Cartera"
                 stepTitle="Directorio de Empresas Clientes & Códigos de Portal"

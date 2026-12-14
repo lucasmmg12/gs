@@ -17,6 +17,7 @@ interface StrategicMatricesViewProps {
  diagnosticAnswers?: Record<number, string>;
  matricesHistory?: MatrixEvolutionSnapshot[];
  onBackToQuestions: () => void;
+ onOpenMasterPlan?: () => void;
 }
 
 type ActiveTab = 'overview' | 'foda_tows' | 'pestel_porter' | 'risks' | 'full_report';
@@ -26,7 +27,8 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  results,
  diagnosticAnswers,
  matricesHistory = [],
- onBackToQuestions
+ onBackToQuestions,
+ onOpenMasterPlan
 }) => {
  const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
  const [riskSubTab, setRiskSubTab] = useState<'master_plan_risks' | 'session_risks'>('session_risks');
@@ -132,30 +134,25 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  };
 
  return (
- <div className="space-y-6 max-w-7xl mx-auto animate-in fade-in duration-300">
- {/* Barra de Título y Botones Superiores */}
- <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border-2 border-zinc-900 shadow-sm">
- <div className="flex items-center gap-4">
+ <div className="space-y-5 w-full animate-in fade-in duration-300">
+ {/* Barra Compacta de Herramientas */}
+ <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white px-5 py-3.5 rounded-2xl border border-slate-200 shadow-2xs">
+ <div className="flex items-center gap-3">
  <button
  type="button"
  onClick={onBackToQuestions}
- className="p-2.5 hover:bg-zinc-100 rounded-xl text-zinc-700 transition-colors border border-zinc-200"
- title="Volver a las preguntas"
+ className="p-2 hover:bg-slate-100 rounded-xl text-slate-600 transition-colors border border-slate-200 cursor-pointer"
+ title="Volver al Diagnóstico 360°"
  >
- <ArrowLeft className="w-5 h-5 text-[#0D9488]" />
+ <ArrowLeft className="w-4 h-4 text-[#0D9488]" />
  </button>
- <div>
- <div className="flex items-center gap-3">
- <h2 className="text-2xl font-bold font-display text-zinc-950 ">
- Matrices Estratégicas y Diagnóstico 360
+ <div className="flex flex-wrap items-center gap-2.5">
+ <h2 className="text-base sm:text-lg font-bold font-display text-[#17324D]">
+ Matrices Estratégicas 360°
  </h2>
- <span className="px-3 py-1 text-xs font-bold font-display rounded-md bg-[#17324D] text-white border border-zinc-700">
+ <span className="px-2.5 py-0.5 text-[11px] font-bold font-display rounded-full bg-[#17324D] text-white">
  {results.maturityStatus.label}
  </span>
- </div>
- <p className="text-xs text-zinc-500 mt-1 font-medium">
- Empresa: <strong className="text-zinc-900 font-bold ">{client.name}</strong> • Cálculos matemáticos en tiempo real bajo metodología GS.
- </p>
  </div>
  </div>
 
@@ -178,7 +175,7 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  type="button"
  onClick={handleExportExecutivePdf}
  disabled={isGeneratingPdf}
- className="px-4 py-2.5 bg-white border-2 border-zinc-900 hover:bg-zinc-100 disabled:opacity-60 disabled:cursor-wait text-zinc-900 rounded-xl text-xs font-bold font-display flex items-center gap-2 shadow-xs transition-colors"
+ className="px-3.5 py-2 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-60 disabled:cursor-wait text-[#17324D] rounded-xl text-xs font-bold font-display flex items-center gap-2 shadow-2xs transition-colors cursor-pointer"
  title="Genera el Informe Ejecutivo Oficial de Diagnóstico Estratégico GS (PDF A4) con las transcripciones y respuestas del diagnóstico"
  >
  {isGeneratingPdf ? (
@@ -270,7 +267,7 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  <div className="space-y-6">
  {/* Tarjetas Superiores de Indicadores Principales */}
  <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
- <div className="bg-white p-6 rounded-2xl border-2 border-zinc-900 shadow-sm">
+ <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs">
  <span className="font-display text-xs font-bold text-zinc-500 block">IME Global</span>
  <div className="flex items-baseline gap-2 mt-2">
  <span className="font-display text-4xl font-bold text-zinc-950">{results.globalIme}%</span>
@@ -281,7 +278,7 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  </p>
  </div>
 
- <div className="bg-white p-6 rounded-2xl border-2 border-zinc-900 shadow-sm">
+ <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs">
  <span className="font-display text-xs font-bold text-[#0D9488] block">IRE Global</span>
  <div className="flex items-baseline gap-2 mt-2">
  <span className="font-display text-4xl font-bold text-[#0D9488]">{results.globalIre}%</span>
@@ -292,7 +289,7 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  </p>
  </div>
 
- <div className="bg-white p-6 rounded-2xl border-2 border-zinc-900 shadow-sm">
+ <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs">
  <span className="font-display text-xs font-bold text-zinc-500 block">Riesgos Críticos</span>
  <div className="flex items-baseline gap-2 mt-2">
  <span className="font-display text-4xl font-bold text-zinc-950">
@@ -305,7 +302,7 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  </p>
  </div>
 
- <div className="bg-white p-6 rounded-2xl border-2 border-zinc-900 shadow-sm">
+ <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs">
  <span className="font-display text-xs font-bold text-zinc-500 block">Preguntas Evaluadas</span>
  <div className="flex items-baseline gap-2 mt-2">
  <span className="font-display text-4xl font-bold text-zinc-950">{results.totalAnswered}</span>
@@ -320,7 +317,7 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  {/* Grilla: Pentágono del Orden y Cuadro Eje por Eje */}
  <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
  {/* Pentágono del Orden (Escala 1 a 10) */}
- <div className="bg-white p-6 rounded-2xl border-2 border-zinc-900 shadow-sm lg:col-span-1 space-y-4">
+ <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs lg:col-span-1 space-y-4">
  <div className="flex items-center justify-between border-b-2 border-zinc-100 pb-3">
  <h3 className="font-display text-base font-bold text-zinc-950 flex items-center gap-2">
  <Award className="w-4 h-4 text-[#0D9488]" />
@@ -369,7 +366,7 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  </div>
 
  {/* Cuadro de Indicadores IME / IRE por las 10 Áreas */}
- <div className="bg-white p-6 rounded-2xl border-2 border-zinc-900 shadow-sm lg:col-span-2 space-y-4">
+ <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs lg:col-span-2 space-y-4">
  <div className="flex items-center justify-between border-b-2 border-zinc-100 pb-3">
  <h3 className="font-display text-base font-bold text-zinc-950 flex items-center gap-2">
  <Activity className="w-4 h-4 text-[#0D9488]" />
@@ -436,7 +433,7 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  {activeTab === 'foda_tows' && (
  <div className="space-y-6">
  {/* Matriz FODA */}
- <div className="bg-white p-6 rounded-2xl border-2 border-zinc-900 shadow-sm space-y-4">
+ <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
  <div>
  <h3 className="font-display text-lg font-bold text-zinc-950 ">
  Matriz FODA Automática
@@ -450,7 +447,7 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
 
  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
  {/* Fortalezas */}
- <div className="bg-white border-2 border-zinc-900 rounded-xl p-5 space-y-3">
+ <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
  <div className="flex items-center justify-between border-b border-zinc-100 pb-2">
  <h4 className="font-display text-xs font-bold text-zinc-950 flex items-center gap-2">
  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
@@ -473,7 +470,7 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  </div>
 
  {/* Oportunidades */}
- <div className="bg-white border-2 border-zinc-900 rounded-xl p-5 space-y-3">
+ <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
  <div className="flex items-center justify-between border-b border-zinc-100 pb-2">
  <h4 className="font-display text-xs font-bold text-zinc-950 flex items-center gap-2">
  <TrendingUp className="w-4 h-4 text-[#0D9488]" />
@@ -496,7 +493,7 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  </div>
 
  {/* Debilidades */}
- <div className="bg-white border-2 border-zinc-900 rounded-xl p-5 space-y-3">
+ <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
  <div className="flex items-center justify-between border-b border-zinc-100 pb-2">
  <h4 className="font-display text-xs font-bold text-zinc-950 flex items-center gap-2">
  <AlertOctagon className="w-4 h-4 text-amber-600" />
@@ -519,7 +516,7 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  </div>
 
  {/* Amenazas */}
- <div className="bg-white border-2 border-red-900 rounded-xl p-5 space-y-3">
+ <div className="bg-white border border-rose-200 rounded-xl p-5 space-y-3">
  <div className="flex items-center justify-between border-b border-red-100 pb-2">
  <h4 className="font-display text-xs font-bold text-[#0F766E] flex items-center gap-2">
  <ShieldAlert className="w-4 h-4 text-[#0D9488]" />
@@ -544,7 +541,7 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  </div>
 
  {/* Matriz TOWS (Cruces Estratégicos) */}
- <div className="bg-white p-6 rounded-2xl border-2 border-zinc-900 shadow-sm space-y-4">
+ <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
  <div>
  <h3 className="font-display text-lg font-bold text-zinc-950 ">
  Matriz TOWS (Cruce de Estrategias)
@@ -585,7 +582,7 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  {activeTab === 'pestel_porter' && (
  <div className="space-y-6">
  {/* PESTEL */}
- <div className="bg-white p-6 rounded-2xl border-2 border-zinc-900 shadow-sm space-y-4">
+ <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
  <div>
  <h3 className="font-display text-lg font-bold text-zinc-950 ">
  Análisis PESTEL
@@ -633,7 +630,7 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  </div>
 
  {/* 5 Fuerzas de Porter */}
- <div className="bg-white p-6 rounded-2xl border-2 border-zinc-900 shadow-sm space-y-4">
+ <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
  <div>
  <h3 className="font-display text-lg font-bold text-zinc-950 ">
  Las 5 Fuerzas de Porter
@@ -673,7 +670,7 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
 
  {/* PESTAÑA 4: MATRIZ DE RIESGO */}
  {activeTab === 'risks' && (
- <div className="bg-white p-6 rounded-2xl border-2 border-zinc-900 shadow-sm space-y-5">
+ <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-5">
  {renderVersionHistoryBar('Matriz de Riesgos')}
  <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b-2 border-zinc-100 pb-4 gap-3">
  <div>
@@ -819,7 +816,19 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  </span>
  </td>
  <td className="py-3 px-3 text-zinc-600 italic text-[11px] font-medium">
- {r.suggestedAction}
+ <div className="flex items-center justify-between gap-2">
+ <span>{r.suggestedAction}</span>
+ {onOpenMasterPlan && (
+ <button
+ type="button"
+ onClick={onOpenMasterPlan}
+ className="shrink-0 not-italic px-2 py-1 rounded-md bg-[#F0FDFA] hover:bg-teal-100 text-[#0F766E] border border-teal-200 text-[10px] font-bold transition-colors cursor-pointer"
+ title="Abrir Master Plan para gestionar esta acción de mitigación"
+ >
+ Master Plan →
+ </button>
+ )}
+ </div>
  </td>
  </tr>
  ))
@@ -833,7 +842,7 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
 
  {/* PESTAÑA 5: INFORME DE DIAGNÓSTICO COMPLETO */}
  {activeTab === 'full_report' && (
- <div className="bg-white p-8 rounded-2xl border-2 border-zinc-900 shadow-sm space-y-8 max-w-5xl mx-auto font-sans">
+ <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-2xs space-y-8 w-full font-sans">
  {/* Encabezado Formal del Informe */}
  <div className="border-b-4 border-zinc-950 pb-6 flex items-start justify-between gap-4">
  <div className="flex items-center gap-4">
@@ -846,7 +855,7 @@ export const StrategicMatricesView: React.FC<StrategicMatricesViewProps> = ({
  )}
  <div>
  <span className="font-display text-xs font-bold text-[#0D9488] block">
- Estudio GS Consultora — Metodología de Tutoría
+ Consultora GS — Metodología de Tutoría
  </span>
  <h1 className="font-display text-3xl font-bold text-zinc-950 mt-1 ">
  Informe Oficial de Diagnóstico Integral 360°

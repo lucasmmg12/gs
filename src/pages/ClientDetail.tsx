@@ -771,7 +771,7 @@ export default function ClientDetail() {
  // VISTA CLIENTE EXCLUSIVA (FRONT)
  if (viewMode === 'cliente') {
  return (
- <div className="space-y-6 max-w-7xl mx-auto pb-16">
+ <div className="space-y-5 w-full pb-16">
  <div className="bg-gradient-to-r from-[#0F2438] via-[#17324D] to-[#115E59] text-white px-5 py-3.5 rounded-2xl flex items-center justify-between text-xs font-semibold shadow-sm">
  <span className="flex items-center gap-2">
  <span className="w-2 h-2 rounded-full bg-[#2DD4BF] animate-ping" />
@@ -1547,6 +1547,7 @@ export default function ClientDetail() {
  diagnosticAnswers={diagnosticAnswers}
  matricesHistory={matricesHistory}
  onBackToQuestions={() => navigate(`/clients/${id}/diagnostic`)}
+ onOpenMasterPlan={() => navigate(`/clients/${id}/master_plan`)}
  />
  )}
 

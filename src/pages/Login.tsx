@@ -132,7 +132,7 @@ export default function Login() {
                     </div>
                     <div>
                         <span className="font-display text-base font-bold tracking-tight block">
-                            Estudio GS · <span className="text-[#2DD4BF]">Grow Labs</span>
+                            Consultora GS · <span className="text-[#2DD4BF]">Grow Labs</span>
                         </span>
                         <span className="text-[11px] text-slate-300 ">
                             Corporate Strategy & AI Governance Suite
@@ -186,7 +186,7 @@ export default function Login() {
                             />
                         </div>
                         <h2 className="font-display text-2xl font-bold tracking-tight text-[#17324D]">
-                            Bienvenido a Estudio GS
+                            Bienvenido a Consultora GS
                         </h2>
                         <p className="text-xs text-slate-500">
                             Seleccione su perfil de acceso para ingresar a su espacio de trabajo.

@@ -295,7 +295,7 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({
  doc.setTextColor(255, 255, 255);
  doc.setFontSize(14);
  doc.setFont('helvetica', 'bold');
- doc.text('ESTUDIO GS CONSULTORA — MINUTA EJECUTIVA OFICIAL', 14, 15);
+ doc.text('CONSULTORA GS — MINUTA EJECUTIVA OFICIAL', 14, 15);
  doc.setFontSize(10);
  doc.setFont('helvetica', 'normal');
  doc.text(`Organización Cliente: ${client.name} | Fecha: ${minute.date}`, 14, 24);
@@ -420,7 +420,7 @@ Los invitamos a construir juntos la próxima etapa de crecimiento."`;
  <Lock className="w-7 h-7" />
  </div>
  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold">
- En Revisión de Calidad por Estudio GS
+ En Revisión de Calidad por Consultora GS
  </div>
  <h3 className="font-display text-xl font-bold text-[#17324D]">
  {moduleName} — Pendiente de Publicación
@@ -429,7 +429,7 @@ Los invitamos a construir juntos la próxima etapa de crecimiento."`;
  {description}
  </p>
  <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 text-[11px] text-slate-500">
- Por rigor metodológico de <strong>Estudio GS</strong>, su portal exhibe únicamente dictámenes, puntajes y planes de acción auditados y publicados oficialmente.
+ Por rigor metodológico de <strong>Consultora GS</strong>, su portal exhibe únicamente dictámenes, puntajes y planes de acción auditados y publicados oficialmente.
  </div>
  </div>
  );
@@ -440,7 +440,7 @@ Los invitamos a construir juntos la próxima etapa de crecimiento."`;
  : masterPlanTasks.filter((t) => t.axis === selectedAxisFilter);
 
  return (
- <div className="space-y-6 max-w-7xl mx-auto animate-in fade-in duration-300">
+ <div className="space-y-6 w-full animate-in fade-in duration-300">
  {/* Encabezado Ejecutivo del Portal del Cliente (Nordic Petrol & Emerald) */}
  <div className="relative overflow-hidden bg-gradient-to-br from-[#0F2438] via-[#17324D] to-[#115E59] text-white p-7 sm:p-8 rounded-3xl shadow-[0_18px_40px_-14px_rgba(23,50,77,0.3)] flex flex-col md:flex-row md:items-center justify-between gap-5">
  <div className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-[#2DD4BF]/15 blur-3xl" />
@@ -1341,7 +1341,7 @@ Los invitamos a construir juntos la próxima etapa de crecimiento."`;
  Repositorio Compartido y Autogestión Documental — {client.name}
  </h3>
  <p className="text-xs text-zinc-500 font-medium">
- Consulte los entregables liberados por Estudio GS o suba balances, flujos de caja y organigramas para su consultor.
+ Consulte los entregables liberados por Consultora GS o suba balances, flujos de caja y organigramas para su consultor.
  </p>
  </div>
  </div>
@@ -1357,7 +1357,7 @@ Los invitamos a construir juntos la próxima etapa de crecimiento."`;
  />
  <label className="px-4 py-2.5 rounded-xl bg-[#17324D] hover:bg-[#0F2438] text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer shrink-0 shadow-xs">
  <UploadCloud className="w-4 h-4" />
- {uploadingClientDoc ? 'Guardando en BD...' : 'Subir Documento a Estudio GS'}
+ {uploadingClientDoc ? 'Guardando en BD...' : 'Subir Documento a Consultora GS'}
  <input
  type="file"
  onChange={handleClientUploadDocument}
@@ -1595,7 +1595,7 @@ Los invitamos a construir juntos la próxima etapa de crecimiento."`;
  heading: '2. Argumentos Estratégicos y Anclaje OMV',
  bullets: [
  `Anclar toda decisión en los Valores TARGET a 3 años de ${client.name}, priorizando rentabilidad neta y previsibilidad de caja a 90 días.`,
- `Respaldar la posición de la empresa en sus procesos auditados y su Directorio activo acompañado por Estudio GS.`,
+ `Respaldar la posición de la empresa en sus procesos auditados y su Directorio activo acompañado por Consultora GS.`,
  `Evitar absorber tareas operativas durante la reunión: asignar dueño y fecha límite a cada acción acordada.`,
  ],
  },

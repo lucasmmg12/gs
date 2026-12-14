@@ -100,7 +100,7 @@ export default function Dashboard() {
     }, []);
 
     return (
-        <div className="space-y-7 max-w-7xl mx-auto pb-12">
+        <div className="space-y-6 w-full pb-12">
             {/* Figma Hero Header Bento */}
             <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0F2438] via-[#17324D] to-[#115E59] text-white p-7 sm:p-8 shadow-[0_18px_40px_-14px_rgba(23,50,77,0.3)]">
                 <div className="pointer-events-none absolute -right-16 -top-20 h-72 w-72 rounded-full bg-[#2DD4BF]/15 blur-3xl" />
