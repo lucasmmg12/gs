@@ -1,4 +1,4 @@
-import { Fragment, useState, useEffect, useRef } from 'react';
+import { Fragment, useState, useEffect, useRef, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { persistentRecorder } from '../../lib/persistentRecorder';
@@ -28,12 +28,14 @@ interface ClientRecordingsHistoryProps {
  clientId: string;
  clientName: string;
  onNewRecording?: (type?: 'kickoff' | 'diagnostico' | 'seguimiento_trimestral') => void;
+ headerAction?: ReactNode;
 }
 
 export default function ClientRecordingsHistory({
  clientId,
  clientName,
- onNewRecording
+ onNewRecording,
+ headerAction
 }: ClientRecordingsHistoryProps) {
  const navigate = useNavigate();
  const [recordings, setRecordings] = useState<any[]>([]);
@@ -842,7 +844,7 @@ export default function ClientRecordingsHistory({
  value={searchQuery}
  onChange={e => setSearchQuery(e.target.value)}
  placeholder="Buscar grabación..."
- className="pl-8 pr-2.5 py-1 text-xs rounded-lg border border-slate-200 focus:border-[#0D9488] focus:outline-none w-44 sm:w-52 bg-slate-50/50"
+ className="pl-8 pr-2.5 py-1 text-xs rounded-lg border border-slate-200 focus:border-[#0D9488] focus:outline-none w-40 sm:w-48 bg-slate-50/50"
  />
  </div>
 
@@ -864,6 +866,7 @@ export default function ClientRecordingsHistory({
  >
  <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
  </button>
+ {headerAction}
  </div>
  </div>
 
@@ -889,16 +892,14 @@ export default function ClientRecordingsHistory({
  )}
  </div>
  ) : (
- <div className="bg-white rounded-xl border border-slate-300 shadow-2xs overflow-x-auto">
+ <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-x-auto">
  <table className="w-full border-collapse text-left text-xs">
  <thead>
- <tr className="bg-[#17324D] text-white text-[11px] uppercase tracking-wider">
- <th className="py-2 px-2.5 font-semibold border-r border-white/15 w-9 text-center">#</th>
- <th className="py-2 px-3 font-semibold border-r border-white/15">Sesión / Grabación</th>
- <th className="py-2 px-2.5 font-semibold border-r border-white/15 whitespace-nowrap">Tipo</th>
- <th className="py-2 px-2.5 font-semibold border-r border-white/15 whitespace-nowrap">Estado</th>
- <th className="py-2 px-2.5 font-semibold border-r border-white/15 whitespace-nowrap">Fecha / Hora</th>
- <th className="py-2 px-2.5 font-semibold border-r border-white/15 whitespace-nowrap text-right">Duración</th>
+ <tr className="bg-[#17324D] text-white text-[10.5px] uppercase tracking-wider">
+ <th className="py-2 px-2 font-semibold border-r border-white/15 w-8 text-center">#</th>
+ <th className="py-2 px-2.5 font-semibold border-r border-white/15">Sesión / Grabación</th>
+ <th className="py-2 px-2 font-semibold border-r border-white/15 whitespace-nowrap">Fecha</th>
+ <th className="py-2 px-2 font-semibold border-r border-white/15 whitespace-nowrap text-right">Duración</th>
  <th className="py-2 px-2.5 font-semibold text-right whitespace-nowrap">Acciones</th>
  </tr>
  </thead>
@@ -906,6 +907,17 @@ export default function ClientRecordingsHistory({
  {filtered.map((rec, idx) => {
  const isExpanded = expandedId === rec.id;
  const audioSrc = audioUrlMap[rec.id];
+ const recDate = new Date(rec.created_at);
+ const compactDate = recDate.toLocaleDateString('es-AR', {
+ day: '2-digit',
+ month: '2-digit',
+ year: '2-digit'
+ });
+ const compactTime = recDate.toLocaleTimeString('es-AR', {
+ hour: '2-digit',
+ minute: '2-digit',
+ hour12: false
+ });
 
  return (
  <Fragment key={rec.id}>
@@ -914,15 +926,20 @@ export default function ClientRecordingsHistory({
  idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'
  } hover:bg-teal-50/40`}
  >
- <td className="py-1.5 px-2.5 text-center font-mono text-[11px] text-slate-400 border-r border-slate-200">
+ <td className="py-2 px-2 text-center font-mono text-[11px] text-slate-400 border-r border-slate-200">
  {idx + 1}
  </td>
- <td className="py-1.5 px-3 font-semibold text-slate-900 border-r border-slate-200 max-w-xs truncate">
- {rec.titulo || 'Auditoría General'}
- </td>
- <td className="py-1.5 px-2.5 border-r border-slate-200 whitespace-nowrap">
+ <td className="py-2 px-2.5 border-r border-slate-200 min-w-0">
+ <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
  <span
- className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+ className="font-semibold text-slate-900 truncate max-w-[240px] xl:max-w-[340px]"
+ title={rec.titulo || 'Auditoría General'}
+ >
+ {rec.titulo || 'Auditoría General'}
+ </span>
+ <div className="inline-flex items-center gap-1 shrink-0">
+ <span
+ className={`inline-block px-1.5 py-0.5 rounded text-[9.5px] font-semibold leading-none ${
  rec.meeting_type === 'kickoff'
  ? 'bg-purple-50 text-purple-700 border border-purple-200'
  : rec.meeting_type === 'seguimiento_trimestral'
@@ -936,29 +953,28 @@ export default function ClientRecordingsHistory({
  ? 'Seguimiento'
  : 'Diagnóstico'}
  </span>
- </td>
- <td className="py-1.5 px-2.5 border-r border-slate-200 whitespace-nowrap">
  <span
- className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-medium ${
+ className={`inline-block px-1.5 py-0.5 rounded text-[9.5px] font-medium leading-none ${
  rec.validation_status === 'accepted'
  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
- : 'bg-slate-100 text-slate-600 border border-slate-200'
+ : 'bg-slate-100 text-slate-500 border border-slate-200'
  }`}
  >
  {rec.validation_status === 'accepted' ? '✓ Validado' : 'Pendiente'}
  </span>
+ </div>
+ </div>
  </td>
- <td className="py-1.5 px-2.5 border-r border-slate-200 whitespace-nowrap font-mono text-[11px] text-slate-500">
- {new Date(rec.created_at).toLocaleDateString('es-AR')}{' '}
- {new Date(rec.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}
+ <td className="py-2 px-2 border-r border-slate-200 whitespace-nowrap font-mono text-[10.5px] text-slate-500">
+ {compactDate} <span className="text-slate-400">{compactTime}</span>
  </td>
- <td className="py-1.5 px-2.5 border-r border-slate-200 whitespace-nowrap text-right font-mono text-[11px] font-semibold text-slate-700">
+ <td className="py-2 px-2 border-r border-slate-200 whitespace-nowrap text-right font-mono text-[10.5px] font-semibold text-slate-700">
  <span className="inline-flex items-center gap-1">
  <Clock className="w-3 h-3 text-slate-400" />
  {formatDuration(rec.duracion_segundos)}
  </span>
  </td>
- <td className="py-1.5 px-2 whitespace-nowrap text-right">
+ <td className="py-2 px-2 whitespace-nowrap text-right">
  <div className="inline-flex items-center gap-1">
  <button
  type="button"
@@ -984,7 +1000,7 @@ export default function ClientRecordingsHistory({
  type="button"
  disabled={exportingMinuteId === rec.id}
  onClick={() => handleDownloadOrGenerateMinute(rec, idx)}
- className={`px-2 py-1 rounded border font-medium text-[10.5px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 transition-colors ${
+ className={`px-1.5 py-1 rounded border font-medium text-[10.5px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 transition-colors ${
  hasPersistedMinute(rec)
  ? 'border-amber-200 bg-amber-50/70 hover:bg-amber-100/70 text-amber-900'
  : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
@@ -1002,7 +1018,7 @@ export default function ClientRecordingsHistory({
  ) : (
  <ClipboardList className="w-3 h-3 text-[#D87850]" />
  )}
- {exportingMinuteId === rec.id ? 'Generando...' : 'Minuta'}
+ {exportingMinuteId === rec.id ? '...' : 'Minuta'}
  </button>
 
  <button
@@ -1047,7 +1063,7 @@ export default function ClientRecordingsHistory({
 
  {isExpanded && (
  <tr className="bg-slate-50/90">
- <td colSpan={7} className="p-4 border-t border-slate-200 space-y-3">
+ <td colSpan={5} className="p-4 border-t border-slate-200 space-y-3">
  {audioSrc && (
  <div className="bg-white px-3 py-2 rounded-lg border border-slate-200 flex items-center gap-3">
  <Volume2 className="w-4 h-4 text-[#0D9488] shrink-0" />
