@@ -169,11 +169,13 @@ serve(async (req) => {
       );
     }
 
-    // Filter out common Whisper hallucination tokens on background noise
+    // Filter out common Whisper / gpt-4o-transcribe hallucination tokens & prompt-echoes on silence/noise
     const hallucinationPatterns = [
       /^[\.\,\!\?\s]+$/,
       /^(Subtítulos realizados por|Sintonía de cierre|Música de fondo|Gracias por ver este video)/i,
-      /^[♪♫\s]+$/
+      /^[♪♫\s]+$/,
+      /Reunión de consultoría empresarial PyME/i,
+      /^context:\s*###/i
     ];
     if (hallucinationPatterns.some(pat => pat.test(transcriptText))) {
       transcriptText = '';
@@ -228,14 +230,18 @@ serve(async (req) => {
       .filter(Boolean)
       .join(' ');
 
+    const updatePayload: Record<string, unknown> = {
+      live_status: 'recording',
+      duracion_segundos: Math.round((chunkIndex + 1) * (durationSeconds || 20))
+    };
+    if (accumulatedTranscript) {
+      updatePayload.transcripcion_raw = accumulatedTranscript;
+      updatePayload.transcripcion = accumulatedTranscript;
+    }
+
     await supabase
       .from('gobernanza_entrevistas')
-      .update({
-        transcripcion_raw: accumulatedTranscript,
-        transcripcion: accumulatedTranscript,
-        live_status: 'recording',
-        duracion_segundos: (chunkIndex + 1) * 30
-      })
+      .update(updatePayload)
       .eq('id', sessionId);
 
     // 6. Return response to caller

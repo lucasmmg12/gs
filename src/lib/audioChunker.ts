@@ -16,6 +16,7 @@ export interface AudioChunkRecord {
   transcribed?: boolean;
   transcription?: string;
   error?: string;
+  isCloudWindow?: boolean;
 }
 
 // Dedicated IndexedDB store for audio chunks to avoid data loss during >1h meetings
@@ -123,6 +124,8 @@ export async function uploadChunkToStorage(
   }
 }
 
+export const CLOUD_WINDOW_INDEX_OFFSET = 100000;
+
 /**
  * Retrieves all stored chunks for a given session sorted by chunkIndex.
  */
@@ -136,6 +139,23 @@ export async function getSessionChunks(sessionId: string, clientId?: string): Pr
     console.error('[AudioChunker] Failed to read chunks from IndexedDB:', err);
     return [];
   }
+}
+
+/**
+ * Retrieves only raw sequential MediaRecorder slices (excludes 20s cloud window copies >= 100000).
+ */
+export async function getRawSessionChunks(sessionId: string, clientId?: string): Promise<AudioChunkRecord[]> {
+  const all = await getSessionChunks(sessionId, clientId);
+  return all.filter(c => !c.isCloudWindow && c.chunkIndex < CLOUD_WINDOW_INDEX_OFFSET);
+}
+
+/**
+ * Retrieves any 20s cloud window chunks (>= 100000) that were saved locally in IndexedDB
+ * during offline/sleep/crash and have not yet been uploaded to Supabase.
+ */
+export async function getPendingCloudWindowChunks(sessionId: string, clientId?: string): Promise<AudioChunkRecord[]> {
+  const all = await getSessionChunks(sessionId, clientId);
+  return all.filter(c => (c.isCloudWindow || c.chunkIndex >= CLOUD_WINDOW_INDEX_OFFSET) && !c.uploaded);
 }
 
 /**
@@ -168,10 +188,12 @@ export async function syncPendingChunks(
 }
 
 /**
- * Combines all recorded chunks into a single monolithic Blob for final playback or backup download.
+ * Combines all raw recorded chunks into a single monolithic Blob for final playback or backup download.
+ * Uses only raw slices (< 100000) so 20s cloud window copies never duplicate or corrupt the audio stream.
  */
 export async function compileSessionAudioBlob(sessionId: string, clientId?: string): Promise<Blob> {
-  const chunks = await getSessionChunks(sessionId, clientId);
+  const rawChunks = await getRawSessionChunks(sessionId, clientId);
+  const chunks = rawChunks.length > 0 ? rawChunks : await getSessionChunks(sessionId, clientId);
   if (chunks.length === 0) {
     throw new Error('No chunks found for session ' + sessionId);
   }

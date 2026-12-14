@@ -5,7 +5,9 @@ import {
   saveLocalChunk,
   uploadChunkToStorage,
   compileSessionAudioBlob,
-  getSessionChunks,
+  getRawSessionChunks,
+  getPendingCloudWindowChunks,
+  CLOUD_WINDOW_INDEX_OFFSET,
   sendChunkToEdgeTranscriber,
   getCompatibleAudioMimeType,
 } from './audioChunker';
@@ -122,9 +124,11 @@ class PersistentRecordingManager {
   }> = [];
   private isDrainingQueue = false;
 
-  // Wall-clock accurate timing (immune to background browser tab throttling)
+  // Wall-clock accurate timing + OS sleep/suspend gap detector
   private baseDurationSeconds = 0;
   private segmentStartMs: number | null = null;
+  private lastTickMs: number | null = null;
+  private isIntentionalStop = false;
   private globalsRegistered = false;
 
   constructor() {
@@ -135,42 +139,129 @@ class PersistentRecordingManager {
     if (this.globalsRegistered || typeof window === 'undefined') return;
     this.globalsRegistered = true;
 
-    // 1. Flush audio chunk & persist draft whenever user switches browser tabs or minimizes
-    document.addEventListener('visibilitychange', () => {
+    const persistBeforeSuspend = () => {
       if (this.state.status === 'recording') {
         this.recalculateWallClockDuration();
         this.flushActiveMediaRecorderBuffer();
+        if (this.windowBlobs.length > 0 && this.state.clientId && this.state.sessionId) {
+          void this.flushCloudWindow(this.state.clientId, this.state.sessionId);
+        }
         this.saveDraftLocally();
-        this.syncDraftToSupabase('recording');
-      } else if (document.visibilityState === 'visible' && this.audioContext?.state === 'suspended') {
-        this.audioContext.resume().catch(() => {});
+        void this.syncDraftToSupabase('recording');
+      } else if (this.state.liveTranscript.trim() || this.state.duration > 0) {
+        this.saveDraftLocally();
+      }
+    };
+
+    // 1. Flush audio chunk & persist draft whenever user switches browser tabs, minimizes, or OS sleeps
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        persistBeforeSuspend();
+      } else if (document.visibilityState === 'visible') {
+        if (this.audioContext?.state === 'suspended') {
+          this.audioContext.resume().catch(() => {});
+        }
+        if (this.state.status === 'recording') {
+          void this.checkRecorderHealthAfterWake('visibilitychange');
+        }
+        void this.drainPendingCloudQueue();
       }
     });
 
-    // 2. Network reconnect watcher: immediately drain any offline-buffered 20s audio windows to Supabase!
+    // 2. Chrome Page Lifecycle API (fires right before OS freezes tab / enters sleep, and on resume)
+    document.addEventListener('freeze', () => {
+      persistBeforeSuspend();
+    });
+    document.addEventListener('resume', () => {
+      if (this.audioContext?.state === 'suspended') {
+        this.audioContext.resume().catch(() => {});
+      }
+      if (this.state.status === 'recording') {
+        void this.checkRecorderHealthAfterWake('resume');
+      }
+      void this.drainPendingCloudQueue();
+    });
+
+    window.addEventListener('pagehide', () => {
+      persistBeforeSuspend();
+    });
+
+    // 3. Network reconnect watcher: immediately drain any offline-buffered 20s audio windows to Supabase!
     window.addEventListener('online', () => {
       this.setState({ isOnline: true });
-      this.drainPendingCloudQueue();
+      void this.drainPendingCloudQueue();
       if (this.state.status === 'recording' || this.state.status === 'paused') {
-        this.syncDraftToSupabase(this.state.status === 'recording' ? 'recording' : 'paused');
+        void this.syncDraftToSupabase(this.state.status === 'recording' ? 'recording' : 'paused');
       }
     });
     window.addEventListener('offline', () => {
       this.setState({ isOnline: false });
     });
 
-    // 2. Warn & flush if user accidentally reloads/closes browser tab while recording
+    // 4. Warn & flush if user accidentally reloads/closes browser tab while recording
     window.addEventListener('beforeunload', (e) => {
       if (this.state.status === 'recording') {
-        this.recalculateWallClockDuration();
-        this.flushActiveMediaRecorderBuffer();
-        this.saveDraftLocally();
+        persistBeforeSuspend();
         e.preventDefault();
         e.returnValue = 'Hay una grabación de sesión en curso. Tu avance ya fue respaldado, ¿deseas salir?';
       } else if (this.state.liveTranscript.trim() || this.state.duration > 0) {
         this.saveDraftLocally();
       }
     });
+  }
+
+  /**
+   * Detects OS sleep/hibernation wake-up, compensates wall-clock gap so duration isn't inflated
+   * with sleeping minutes, re-acquires Wake Lock & AudioContext, and safely pauses with a clear
+   * recovery notice if the OS killed the microphone hardware during sleep.
+   */
+  public async checkRecorderHealthAfterWake(source: 'tick' | 'visibilitychange' | 'resume' = 'visibilitychange') {
+    if (this.state.status !== 'recording') return;
+
+    const now = Date.now();
+    let sleepGapSec = 0;
+    if (this.lastTickMs !== null) {
+      const gapMs = now - this.lastTickMs;
+      // A >15s gap between 1s ticks indicates OS sleep/suspension or deep tab freeze
+      if (gapMs > 15000) {
+        sleepGapSec = Math.floor((gapMs - 1000) / 1000);
+        if (this.segmentStartMs !== null) {
+          this.segmentStartMs += gapMs - 1000;
+        }
+      }
+    }
+    this.lastTickMs = now;
+
+    // Re-acquire Screen Wake Lock & resume AudioContext
+    void requestScreenWakeLock();
+    if (this.audioContext?.state === 'suspended') {
+      await this.audioContext.resume().catch(() => {});
+    }
+
+    const tracks = this.mediaStream?.getAudioTracks() || [];
+    const hasDeadTrack = tracks.length === 0 || tracks.some((t) => t.readyState === 'ended');
+    const recorderDead = !this.mediaRecorder || this.mediaRecorder.state !== 'recording';
+
+    if (hasDeadTrack || recorderDead) {
+      const sleepText =
+        sleepGapSec > 0
+          ? `El equipo entró en modo reposo (~${sleepGapSec >= 60 ? `${Math.round(sleepGapSec / 60)} min` : `${sleepGapSec}s`}) y el sistema operativo detuvo el micrófono.`
+          : 'El sistema operativo interrumpió el micrófono tras la suspensión.';
+      await this.pauseRecording(
+        `${sleepText} Todo el audio previo quedó respaldado localmente y en Supabase. Pulsá "Continuar Grabación" para seguir donde dejaste.`
+      );
+      return;
+    }
+
+    // Hardware survived sleep! Flush buffer, sync draft & drain any queued cloud chunks immediately
+    this.flushActiveMediaRecorderBuffer();
+    this.saveDraftLocally();
+    void this.syncDraftToSupabase('recording');
+    void this.drainPendingCloudQueue();
+
+    if (sleepGapSec > 0 && source !== 'tick') {
+      console.info(`[PersistentRecorder] Recovered from OS sleep (${sleepGapSec}s) with live mic intact.`);
+    }
   }
 
   public subscribe = (listener: () => void): (() => void) => {
@@ -303,16 +394,16 @@ class PersistentRecordingManager {
     const record = await saveLocalChunk(
       clientId,
       sessionId,
-      100000 + windowIdx, // distinct key namespace in IndexedDB from 4s raw backup chunks
+      CLOUD_WINDOW_INDEX_OFFSET + windowIdx, // distinct key namespace in IndexedDB from 4s raw backup chunks
       validWindowBlob,
       undefined,
       this.state.meetingTitle || 'Relevamiento Integral 103 Preguntas'
     );
-    // Set clean sequential chunkIndex for Supabase gobernanza_audio_chunks ordering
-    record.chunkIndex = windowIdx;
+    // Keep sequential cloud index separate from raw slices while preserving IndexedDB id & cloud flag
+    const cloudRecord = { ...record, chunkIndex: windowIdx, isCloudWindow: true };
 
     this.pendingCloudQueue.push({
-      record,
+      record: cloudRecord,
       meetingTitle: this.state.meetingTitle || `Sesión - ${this.state.clientName}`,
       durationSeconds: approxDur,
     });
@@ -397,10 +488,26 @@ class PersistentRecordingManager {
       if (raw) {
         const draft: PersistedDraftPayload = JSON.parse(raw);
         if (draft && draft.sessionId && (draft.liveTranscript?.trim() || draft.duration > 0 || draft.chunksCount > 0)) {
-          const existingChunks = await getSessionChunks(draft.sessionId, params.clientId);
+          const existingChunks = await getRawSessionChunks(draft.sessionId, params.clientId);
+          const pendingWindows = await getPendingCloudWindowChunks(draft.sessionId, params.clientId);
           this.chunkIndex = existingChunks.length > 0 ? existingChunks[existingChunks.length - 1].chunkIndex + 1 : draft.chunksCount || 0;
           this.baseDurationSeconds = draft.duration || 0;
           this.segmentStartMs = null;
+
+          // Re-enqueue any 20s windows that were saved locally before a crash/sleep/offline drop
+          if (pendingWindows.length > 0) {
+            for (const win of pendingWindows) {
+              const alreadyQueued = this.pendingCloudQueue.some((q) => q.record.id === win.id);
+              if (!alreadyQueued) {
+                this.pendingCloudQueue.push({
+                  record: { ...win, chunkIndex: Math.max(0, win.chunkIndex - CLOUD_WINDOW_INDEX_OFFSET) },
+                  meetingTitle: draft.meetingTitle || params.defaultTitle,
+                  durationSeconds: 20,
+                });
+              }
+            }
+            void this.drainPendingCloudQueue();
+          }
 
           let previewUrl: string | null = null;
           if (existingChunks.length > 0) {
@@ -447,7 +554,7 @@ class PersistentRecordingManager {
         .maybeSingle();
 
       if (openSession && (openSession.transcripcion || openSession.transcripcion_raw || openSession.duracion_segundos > 0)) {
-        const existingChunks = await getSessionChunks(openSession.id, params.clientId);
+        const existingChunks = await getRawSessionChunks(openSession.id, params.clientId);
         this.chunkIndex = existingChunks.length > 0 ? existingChunks[existingChunks.length - 1].chunkIndex + 1 : 0;
         this.baseDurationSeconds = openSession.duracion_segundos || 0;
         this.segmentStartMs = null;
@@ -515,7 +622,7 @@ class PersistentRecordingManager {
       await this.pauseRecording();
     }
 
-    const existingChunks = await getSessionChunks(session.id, session.clientId);
+    const existingChunks = await getRawSessionChunks(session.id, session.clientId);
     this.chunkIndex = existingChunks.length > 0 ? existingChunks[existingChunks.length - 1].chunkIndex + 1 : 0;
     this.baseDurationSeconds = session.durationSeconds || 0;
     this.segmentStartMs = null;
@@ -591,7 +698,7 @@ class PersistentRecordingManager {
     const initialDuration = isContinuingSameClient ? this.state.duration : 0;
     const initialTranscript = isContinuingSameClient ? this.state.liveTranscript : '';
 
-    const existingChunks = await getSessionChunks(activeSessionId, targetClientId);
+    const existingChunks = await getRawSessionChunks(activeSessionId, targetClientId);
     this.chunkIndex =
       existingChunks.length > 0
         ? existingChunks[existingChunks.length - 1].chunkIndex + 1
@@ -707,6 +814,23 @@ class PersistentRecordingManager {
       this.windowBlobs = [];
       const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
       this.mediaRecorder = recorder;
+      this.isIntentionalStop = false;
+
+      recorder.onerror = () => {
+        if (this.state.status === 'recording' && !this.isIntentionalStop) {
+          void this.pauseRecording(
+            'El grabador de audio detectó una interrupción del sistema. Todo el audio previo fue guardado; pulsá "Continuar Grabación" para retomar.'
+          );
+        }
+      };
+
+      recorder.onstop = () => {
+        if (this.state.status === 'recording' && !this.isIntentionalStop) {
+          void this.pauseRecording(
+            'La grabación fue detenida por el sistema operativo (posible modo reposo). Todo tu avance fue respaldado; pulsá "Continuar Grabación".'
+          );
+        }
+      };
 
       let sliceInThisSegment = 0;
 
@@ -745,6 +869,7 @@ class PersistentRecordingManager {
       recorder.start(4000);
 
       this.segmentStartMs = Date.now();
+      this.lastTickMs = Date.now();
       this.setState({
         status: 'recording',
         micError: null,
@@ -753,6 +878,12 @@ class PersistentRecordingManager {
 
       if (this.tickTimer) clearInterval(this.tickTimer);
       this.tickTimer = setInterval(() => {
+        const now = Date.now();
+        if (this.lastTickMs !== null && now - this.lastTickMs > 15000) {
+          void this.checkRecorderHealthAfterWake('tick');
+        } else {
+          this.lastTickMs = now;
+        }
         this.recalculateWallClockDuration();
         this.saveDraftLocally();
       }, 1000);
@@ -818,6 +949,8 @@ class PersistentRecordingManager {
     }
 
     // Wait for MediaRecorder's final ondataavailable flush before compiling!
+    this.isIntentionalStop = true;
+    this.lastTickMs = null;
     if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
       await new Promise<void>((resolve) => {
         const rec = this.mediaRecorder!;
