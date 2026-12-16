@@ -9,9 +9,16 @@ import {
     ArrowUpRight,
     ImagePlus,
     Loader2,
+    Pencil,
+    Trash2,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { resizeImageFileToLogoDataUrl, saveClientLogo } from '../lib/clientLogoHelper';
+import {
+    EditClientModal,
+    DeleteClientModal,
+    type EditableClientRecord,
+} from '../components/ClientEditDeleteModals';
 
 export default function Dashboard() {
     const [clientsCount, setClientsCount] = useState(0);
@@ -20,6 +27,8 @@ export default function Dashboard() {
     const [minutesCount, setMinutesCount] = useState(0);
     const [clients, setClients] = useState<any[]>([]);
     const [uploadingLogoId, setUploadingLogoId] = useState<string | null>(null);
+    const [editingClient, setEditingClient] = useState<EditableClientRecord | null>(null);
+    const [deletingClient, setDeletingClient] = useState<EditableClientRecord | null>(null);
 
     const handleUploadClientLogo = async (orgId: string, file?: File) => {
         if (!file) return;
@@ -288,6 +297,24 @@ export default function Dashboard() {
                                     Portal Cliente
                                 </Link>
 
+                                <button
+                                    type="button"
+                                    onClick={() => setEditingClient(client)}
+                                    className="p-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-500 hover:text-[#17324D] border border-slate-200 transition-colors cursor-pointer"
+                                    title="Editar cliente"
+                                >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setDeletingClient(client)}
+                                    className="p-1.5 rounded-lg bg-white hover:bg-rose-50 text-slate-400 hover:text-rose-600 border border-slate-200 hover:border-rose-200 transition-colors cursor-pointer"
+                                    title="Eliminar cliente"
+                                >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+
                                 <Link
                                     to={`/clients/${client.id}`}
                                     className="p-2 rounded-lg text-slate-400 hover:text-[#17324D] hover:bg-slate-100 transition-all"
@@ -299,6 +326,27 @@ export default function Dashboard() {
                     ))}
                 </div>
             </div>
+
+            <EditClientModal
+                client={editingClient}
+                onClose={() => setEditingClient(null)}
+                onSaved={(updated) => {
+                    setClients((prev) => prev.map((c) => (c.id === updated.id ? { ...c, ...updated } : c)));
+                }}
+            />
+
+            <DeleteClientModal
+                client={deletingClient}
+                onClose={() => setDeletingClient(null)}
+                onDeleted={(deletedId) => {
+                    setClients((prev) => {
+                        const next = prev.filter((c) => c.id !== deletedId);
+                        setClientsCount(next.length);
+                        return next;
+                    });
+                    void fetchDashboardStats();
+                }}
+            />
         </div>
     );
 }

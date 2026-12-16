@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import type { Database } from '../lib/database.types';
-import { Building2, Search, Plus, ChevronRight, Activity, Layers, X, Loader2, Eye, EyeOff, Mail, Lock, UserCheck, Copy, Check, RefreshCw, CheckCircle2, ImagePlus } from 'lucide-react';
+import { Building2, Search, Plus, ChevronRight, Activity, Layers, X, Loader2, Eye, EyeOff, Mail, Lock, UserCheck, Copy, Check, RefreshCw, CheckCircle2, ImagePlus, Pencil, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { syncPublicOrgsDirectoryToDb, saveOrgWorkspaceToDb } from '../lib/gsCloudSync';
 import { StepAssistantBanner } from '../components/StepAssistantBanner';
 import { resizeImageFileToLogoDataUrl, saveClientLogo } from '../lib/clientLogoHelper';
+import { EditClientModal, DeleteClientModal, type EditableClientRecord } from '../components/ClientEditDeleteModals';
 
 type Organization = Database['public']['Tables']['organizations']['Row'];
 
@@ -33,6 +34,8 @@ export default function Clients() {
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
     const [uploadingLogoId, setUploadingLogoId] = useState<string | null>(null);
+    const [editingClient, setEditingClient] = useState<EditableClientRecord | null>(null);
+    const [deletingClient, setDeletingClient] = useState<EditableClientRecord | null>(null);
 
     const handleUploadClientLogo = async (orgId: string, file?: File) => {
         if (!file) return;
@@ -390,6 +393,30 @@ export default function Clients() {
                                             <Eye className="h-3 w-3" />
                                             Portal Cliente
                                         </Link>
+                                        <button
+                                            type="button"
+                                            onClick={(e) => {
+                                                e.preventDefault();
+                                                e.stopPropagation();
+                                                setEditingClient(client as EditableClientRecord);
+                                            }}
+                                            className="p-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-500 hover:text-[#17324D] border border-slate-200 transition-colors cursor-pointer"
+                                            title="Editar cliente"
+                                        >
+                                            <Pencil className="h-3.5 w-3.5" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={(e) => {
+                                                e.preventDefault();
+                                                e.stopPropagation();
+                                                setDeletingClient(client as EditableClientRecord);
+                                            }}
+                                            className="p-1.5 rounded-lg bg-white hover:bg-rose-50 text-slate-400 hover:text-rose-600 border border-slate-200 hover:border-rose-200 transition-colors cursor-pointer"
+                                            title="Eliminar cliente"
+                                        >
+                                            <Trash2 className="h-3.5 w-3.5" />
+                                        </button>
                                         <ChevronRight className="h-4 w-4 text-slate-400 group-hover:text-[#0D9488] group-hover:translate-x-0.5 transition-all" />
                                     </div>
                                 </Link>
@@ -659,6 +686,24 @@ export default function Clients() {
                     </div>
                 </div>
             )}
+
+            <EditClientModal
+                client={editingClient}
+                onClose={() => setEditingClient(null)}
+                onSaved={(updated) => {
+                    setClients((prev) => prev.map((c) => (c.id === updated.id ? ({ ...c, ...updated } as any) : c)));
+                    void fetchClients();
+                }}
+            />
+
+            <DeleteClientModal
+                client={deletingClient}
+                onClose={() => setDeletingClient(null)}
+                onDeleted={(deletedId) => {
+                    setClients((prev) => prev.filter((c) => c.id !== deletedId));
+                    void fetchClients();
+                }}
+            />
         </div>
     );
 }
