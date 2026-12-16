@@ -66,11 +66,9 @@ serve(async (req) => {
     }
 
     // 2. Parse and validate payload
-    const { organization_id, organization_name, email, password, full_name } = await req.json();
-
-    const cleanEmail = String(email || '').trim().toLowerCase();
-    const cleanPassword = String(password || '');
-    const cleanName = String(full_name || `Directorio ${organization_name || 'Cliente'}`).trim();
+    const body = await req.json();
+    const action = String(body?.action || 'create').toLowerCase();
+    const { organization_id, organization_name, email, password, full_name } = body;
 
     if (!organization_id) {
       return new Response(
@@ -78,6 +76,187 @@ serve(async (req) => {
         { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
+
+    // ACTION: GET current client portal email & user_id for an organization
+    if (action === 'get') {
+      const { data: clientProfile } = await adminClient
+        .from('profiles')
+        .select('id, email, full_name')
+        .eq('organization_id', organization_id)
+        .eq('role', 'client')
+        .limit(1)
+        .maybeSingle();
+
+      let liveEmail = clientProfile?.email || '';
+      if (clientProfile?.id) {
+        const { data: authData } = await adminClient.auth.admin.getUserById(clientProfile.id);
+        if (authData?.user?.email) {
+          liveEmail = authData.user.email;
+        }
+      }
+
+      if (!liveEmail) {
+        const { data: orgRow } = await adminClient
+          .from('organizations')
+          .select('client_lead_email')
+          .eq('id', organization_id)
+          .maybeSingle();
+        if (orgRow?.client_lead_email) {
+          liveEmail = orgRow.client_lead_email;
+        }
+      }
+
+      return new Response(
+        JSON.stringify({
+          success: true,
+          user_id: clientProfile?.id || null,
+          email: liveEmail || '',
+          full_name: clientProfile?.full_name || '',
+        }),
+        { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // ACTION: UPDATE existing client portal email (and optional password)
+    if (action === 'update') {
+      const cleanEmail = String(email || '').trim().toLowerCase();
+      const cleanPassword = String(password || '');
+
+      if (!cleanEmail || !cleanEmail.includes('@')) {
+        return new Response(
+          JSON.stringify({ error: 'Ingrese un correo electrónico válido.' }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+      if (cleanPassword && cleanPassword.length < 6) {
+        return new Response(
+          JSON.stringify({ error: 'La nueva contraseña debe tener al menos 6 caracteres.' }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      const { data: clientProfile } = await adminClient
+        .from('profiles')
+        .select('id, email, full_name')
+        .eq('organization_id', organization_id)
+        .eq('role', 'client')
+        .limit(1)
+        .maybeSingle();
+
+      if (clientProfile?.id) {
+        const updateAuthPayload: Record<string, unknown> = {
+          email: cleanEmail,
+          email_confirm: true,
+        };
+        if (cleanPassword) {
+          updateAuthPayload.password = cleanPassword;
+        }
+
+        const { error: updAuthErr } = await adminClient.auth.admin.updateUserById(
+          clientProfile.id,
+          updateAuthPayload
+        );
+        if (updAuthErr) {
+          const msg = updAuthErr.message || 'No se pudo actualizar el correo en Auth.';
+          const friendlyMsg = msg.toLowerCase().includes('already')
+            ? `El correo "${cleanEmail}" ya está en uso por otro usuario.`
+            : msg;
+          return new Response(
+            JSON.stringify({ error: friendlyMsg }),
+            { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+
+        await adminClient
+          .from('profiles')
+          .update({ email: cleanEmail })
+          .eq('id', clientProfile.id);
+
+        await adminClient
+          .from('organizations')
+          .update({ client_lead_email: cleanEmail })
+          .eq('id', organization_id);
+
+        return new Response(
+          JSON.stringify({
+            success: true,
+            user_id: clientProfile.id,
+            email: cleanEmail,
+            password_updated: Boolean(cleanPassword),
+          }),
+          { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      // No existing Auth user for this org yet: create one if password was supplied, else just save client_lead_email
+      if (cleanPassword) {
+        const cleanName = String(full_name || `Directorio ${organization_name || 'Cliente'}`).trim();
+        const { data: createdData, error: createErr } = await adminClient.auth.admin.createUser({
+          email: cleanEmail,
+          password: cleanPassword,
+          email_confirm: true,
+          user_metadata: {
+            gs_role: 'client',
+            organization_id,
+            organization_name: organization_name || '',
+            full_name: cleanName,
+          },
+        });
+        if (createErr || !createdData?.user) {
+          return new Response(
+            JSON.stringify({ error: createErr?.message || 'No se pudo crear el usuario del cliente.' }),
+            { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+        const nameParts = cleanName.split(/\s+/);
+        await adminClient.from('profiles').upsert(
+          {
+            id: createdData.user.id,
+            organization_id,
+            role: 'client',
+            email: cleanEmail,
+            full_name: cleanName,
+            first_name: nameParts[0] || 'Directorio',
+            last_name: nameParts.slice(1).join(' ') || (organization_name || ''),
+          },
+          { onConflict: 'id' }
+        );
+        await adminClient
+          .from('organizations')
+          .update({ client_lead_email: cleanEmail })
+          .eq('id', organization_id);
+
+        return new Response(
+          JSON.stringify({
+            success: true,
+            user_id: createdData.user.id,
+            email: cleanEmail,
+            created_new_auth_user: true,
+          }),
+          { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      await adminClient
+        .from('organizations')
+        .update({ client_lead_email: cleanEmail })
+        .eq('id', organization_id);
+
+      return new Response(
+        JSON.stringify({
+          success: true,
+          user_id: null,
+          email: cleanEmail,
+          note: 'Email corporativo guardado. Para activar el acceso con correo, ingrese también una contraseña.',
+        }),
+        { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const cleanPassword = String(password || '');
+    const cleanName = String(full_name || `Directorio ${organization_name || 'Cliente'}`).trim();
+
     if (!cleanEmail || !cleanEmail.includes('@')) {
       return new Response(
         JSON.stringify({ error: 'Ingrese un correo electrónico válido para el usuario cliente.' }),

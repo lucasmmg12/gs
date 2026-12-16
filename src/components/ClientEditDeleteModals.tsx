@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { X, Loader2, Save, Trash2, AlertTriangle, ImagePlus, Building2, CheckCircle2 } from 'lucide-react';
+import { X, Loader2, Save, Trash2, AlertTriangle, ImagePlus, Building2, CheckCircle2, Mail, Lock, Eye, EyeOff } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { resizeImageFileToLogoDataUrl, saveClientLogo } from '../lib/clientLogoHelper';
 import { saveOrgWorkspaceToDb } from '../lib/gsCloudSync';
@@ -93,6 +93,12 @@ export function EditClientModal({ client, onClose, onSaved }: EditClientModalPro
   const [portalActive, setPortalActive] = useState(true);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [logoDirty, setLogoDirty] = useState(false);
+  const [portalEmail, setPortalEmail] = useState('');
+  const [initialPortalEmail, setInitialPortalEmail] = useState('');
+  const [hasAuthUser, setHasAuthUser] = useState(false);
+  const [loadingEmail, setLoadingEmail] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -104,7 +110,38 @@ export function EditClientModal({ client, onClose, onSaved }: EditClientModalPro
       setPortalActive(client.portal_active !== false);
       setLogoUrl(client.logo_url || null);
       setLogoDirty(false);
+      setPortalEmail('');
+      setInitialPortalEmail('');
+      setHasAuthUser(false);
+      setNewPassword('');
+      setShowPassword(false);
       setError(null);
+
+      // Load current client portal login email from Supabase Auth / profiles via Edge Function
+      let cancelled = false;
+      setLoadingEmail(true);
+      supabase.functions
+        .invoke('create-client-user', {
+          body: { action: 'get', organization_id: client.id },
+        })
+        .then(({ data }) => {
+          if (cancelled) return;
+          if (data?.success) {
+            setPortalEmail(data.email || '');
+            setInitialPortalEmail(data.email || '');
+            setHasAuthUser(Boolean(data.user_id));
+          }
+        })
+        .catch(() => {
+          // ignore fetch warning
+        })
+        .finally(() => {
+          if (!cancelled) setLoadingEmail(false);
+        });
+
+      return () => {
+        cancelled = true;
+      };
     }
   }, [client]);
 
@@ -156,6 +193,43 @@ export function EditClientModal({ client, onClose, onSaved }: EditClientModalPro
         .eq('id', client.id);
 
       if (updErr) throw updErr;
+
+      // Update client portal email and/or password in Supabase Auth + profiles when modified
+      const cleanEmail = portalEmail.trim().toLowerCase();
+      const emailChanged = Boolean(cleanEmail) && cleanEmail !== initialPortalEmail.trim().toLowerCase();
+      const passwordChanged = newPassword.length > 0;
+
+      if (emailChanged || passwordChanged) {
+        if (!cleanEmail || !cleanEmail.includes('@')) {
+          throw new Error('Ingrese un correo electrónico válido para el acceso del cliente.');
+        }
+        if (passwordChanged && newPassword.length < 6) {
+          throw new Error('La nueva contraseña debe tener al menos 6 caracteres.');
+        }
+
+        const { data: authRes, error: authFnErr } = await supabase.functions.invoke('create-client-user', {
+          body: {
+            action: 'update',
+            organization_id: client.id,
+            organization_name: cleanName,
+            email: cleanEmail,
+            password: passwordChanged ? newPassword : undefined,
+          },
+        });
+
+        if (authFnErr || !authRes?.success) {
+          let detail = authRes?.error || authFnErr?.message || 'No se pudo actualizar el correo del cliente.';
+          if (authFnErr && (authFnErr as any).context) {
+            try {
+              const errBody = await (authFnErr as any).context.json();
+              if (errBody?.error) detail = errBody.error;
+            } catch {
+              // keep default detail
+            }
+          }
+          throw new Error(detail);
+        }
+      }
 
       if (logoDirty) {
         if (logoUrl) {
@@ -325,6 +399,57 @@ export function EditClientModal({ client, onClose, onSaved }: EditClientModalPro
                 <span>{portalActive ? 'Portal Activo' : 'Portal Pausado'}</span>
                 <CheckCircle2 className={`h-4 w-4 ${portalActive ? 'text-emerald-600' : 'text-slate-400'}`} />
               </button>
+            </div>
+          </div>
+
+          {/* Portal Login Email & Optional Password Reset */}
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-[#17324D] flex items-center gap-1.5">
+                <Mail className="h-3.5 w-3.5 text-[#0D9488]" />
+                Credenciales de Acceso al Portal
+              </span>
+              {loadingEmail && (
+                <span className="text-[11px] text-slate-400 inline-flex items-center gap-1">
+                  <Loader2 className="h-3 w-3 animate-spin" /> Cargando...
+                </span>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                Correo Electrónico del Cliente
+              </label>
+              <input
+                type="email"
+                value={portalEmail}
+                onChange={(e) => setPortalEmail(e.target.value)}
+                placeholder="ejemplo@empresa.com"
+                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-900 focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                {hasAuthUser ? 'Nueva Contraseña (opcional)' : 'Contraseña Inicial (si deseas activar acceso por correo)'}
+              </label>
+              <div className="relative">
+                <Lock className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder={hasAuthUser ? 'Dejar vacío para mantener la actual' : 'Mínimo 6 caracteres'}
+                  className="w-full rounded-xl border border-slate-200 bg-white pl-9 pr-9 py-2 text-sm text-slate-900 focus:ring-2 focus:ring-[#0D9488]/20 focus:border-[#0D9488] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                </button>
+              </div>
             </div>
           </div>
 
