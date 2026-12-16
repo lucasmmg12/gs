@@ -332,7 +332,7 @@ export default function Clients() {
                                 <Link to={`/clients/${client.id}`} className="flex items-center justify-between gap-x-6 px-6 py-4.5">
                                     <div className="flex min-w-0 gap-x-4 items-center">
                                         {(client as any).logo_url ? (
-                                            <div className="flex h-11 w-11 flex-none items-center justify-center rounded-xl bg-white border border-slate-200 p-1 overflow-hidden">
+                                            <div className="flex h-11 w-11 flex-none items-center justify-center rounded-xl bg-white gs-logo-surface border border-slate-200 p-1 overflow-hidden">
                                                 <img
                                                     src={(client as any).logo_url}
                                                     alt={`Logo ${client.name}`}

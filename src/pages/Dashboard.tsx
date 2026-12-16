@@ -244,7 +244,7 @@ export default function Dashboard() {
                         >
                             <Link to={`/clients/${client.id}`} className="flex items-center gap-4 min-w-0 flex-1">
                                 {client.logo_url ? (
-                                    <div className="h-11 w-11 rounded-xl bg-white border border-slate-200 p-1 flex items-center justify-center shrink-0 overflow-hidden shadow-2xs">
+                                    <div className="h-11 w-11 rounded-xl bg-white gs-logo-surface border border-slate-200 p-1 flex items-center justify-center shrink-0 overflow-hidden shadow-2xs">
                                         <img
                                             src={client.logo_url}
                                             alt={`Logo ${client.name}`}

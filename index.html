@@ -10,7 +10,17 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="theme-color" content="#ffffff" />
     <meta name="format-detection" content="telephone=no" />
-    <title>Estudio GS Consultora — Plataforma Integral de Tutoría</title>
+    <title>Consultora GS — Plataforma Integral de Tutoría</title>
+    <script>
+      (function () {
+        try {
+          if (localStorage.getItem('gs_theme_mode') === 'dark') {
+            document.documentElement.classList.add('dark');
+            document.documentElement.style.colorScheme = 'dark';
+          }
+        } catch (e) {}
+      })();
+    </script>
     <!-- Google Fonts: Plus Jakarta Sans & Inter (Executive Suite) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

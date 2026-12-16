@@ -18,6 +18,7 @@ import { INITIAL_MASTER_PLAN_TASKS } from '../data/masterPlanData';
 import { ArrowLeft, ShieldCheck, Lock, Activity, LogOut, ShieldAlert, Eye } from 'lucide-react';
 import { loadOrgWorkspaceFromDb, loadPublicOrgsDirectoryFromDb } from '../lib/gsCloudSync';
 import GrowyChat from '../components/GrowyChat';
+import { ThemeToggle } from '../components/ThemeToggle';
 
 const EJEMPLO_SAS_ID = '532a0405-02c2-4e45-8f77-c24bf13ea9de';
 
@@ -688,6 +689,7 @@ export default function ClientPortalPage({ roleInfo, session }: ClientPortalPage
  </div>
 
  <div className="flex items-center gap-3">
+ <ThemeToggle />
  {isConsultantViewer ? (
  <div className="flex items-center gap-2">
  <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F0FDFA] text-[#0F766E] border border-teal-200 text-[11px] font-semibold">

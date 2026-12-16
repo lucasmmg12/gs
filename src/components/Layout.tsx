@@ -23,6 +23,7 @@ import { useState, useEffect, useMemo } from 'react';
 import GrowyChat from './GrowyChat';
 import InteractiveSystemTour from './InteractiveSystemTour';
 import { askGrowyContextual } from './StepAssistantBanner';
+import { ThemeToggle } from './ThemeToggle';
 import { persistentRecorder, usePersistentRecorder } from '../lib/persistentRecorder';
 import type { UserRoleInfo } from '../App';
 
@@ -177,7 +178,7 @@ export default function Layout({ roleInfo }: { roleInfo?: UserRoleInfo | null })
                 {/* Brand Header */}
                 <div className="flex h-16 shrink-0 items-center justify-between px-4 border-b border-slate-100">
                     <Link to="/" className="flex items-center gap-3 min-w-0">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-50 border border-slate-200/80 p-1 shadow-2xs">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-50 gs-logo-surface border border-slate-200/80 p-1 shadow-2xs">
                             <img src="/grow-favicon.png" alt="Grow Labs" className="h-full w-full object-contain" />
                         </div>
                         {(!collapsed || sidebarOpen) && (
@@ -379,6 +380,8 @@ export default function Layout({ roleInfo }: { roleInfo?: UserRoleInfo | null })
                             </kbd>
                         </button>
 
+                        <ThemeToggle />
+
                         <button
                             type="button"
                             onClick={() =>
@@ -460,37 +463,37 @@ export default function Layout({ roleInfo }: { roleInfo?: UserRoleInfo | null })
                         <img
                             src="/grow-logo-clean.png"
                             alt=""
-                            className="absolute top-[6%] left-[3%] w-36 object-contain grayscale mix-blend-multiply opacity-[0.06] -rotate-12"
+                            className="gs-watermark-img absolute top-[6%] left-[3%] w-36 object-contain grayscale mix-blend-multiply dark:mix-blend-screen opacity-[0.06] dark:opacity-[0.045] -rotate-12"
                         />
                         <img
                             src="/grow-logo-clean.png"
                             alt=""
-                            className="absolute top-[12%] right-[6%] w-44 object-contain grayscale mix-blend-multiply opacity-[0.06] rotate-12"
+                            className="gs-watermark-img absolute top-[12%] right-[6%] w-44 object-contain grayscale mix-blend-multiply dark:mix-blend-screen opacity-[0.06] dark:opacity-[0.045] rotate-12"
                         />
                         <img
                             src="/grow-logo-clean.png"
                             alt=""
-                            className="absolute top-[42%] left-[18%] w-28 object-contain grayscale mix-blend-multiply opacity-[0.06] rotate-6"
+                            className="gs-watermark-img absolute top-[42%] left-[18%] w-28 object-contain grayscale mix-blend-multiply dark:mix-blend-screen opacity-[0.06] dark:opacity-[0.045] rotate-6"
                         />
                         <img
                             src="/grow-logo-clean.png"
                             alt=""
-                            className="absolute top-[48%] right-[14%] w-36 object-contain grayscale mix-blend-multiply opacity-[0.06] -rotate-6"
+                            className="gs-watermark-img absolute top-[48%] right-[14%] w-36 object-contain grayscale mix-blend-multiply dark:mix-blend-screen opacity-[0.06] dark:opacity-[0.045] -rotate-6"
                         />
                         <img
                             src="/grow-logo-clean.png"
                             alt=""
-                            className="absolute bottom-[10%] left-[6%] w-40 object-contain grayscale mix-blend-multiply opacity-[0.06] rotate-10"
+                            className="gs-watermark-img absolute bottom-[10%] left-[6%] w-40 object-contain grayscale mix-blend-multiply dark:mix-blend-screen opacity-[0.06] dark:opacity-[0.045] rotate-10"
                         />
                         <img
                             src="/grow-logo-clean.png"
                             alt=""
-                            className="absolute bottom-[18%] left-[48%] w-32 object-contain grayscale mix-blend-multiply opacity-[0.06] -rotate-10"
+                            className="gs-watermark-img absolute bottom-[18%] left-[48%] w-32 object-contain grayscale mix-blend-multiply dark:mix-blend-screen opacity-[0.06] dark:opacity-[0.045] -rotate-10"
                         />
                         <img
                             src="/grow-logo-clean.png"
                             alt=""
-                            className="absolute bottom-[6%] right-[4%] w-36 object-contain grayscale mix-blend-multiply opacity-[0.06] rotate-14"
+                            className="gs-watermark-img absolute bottom-[6%] right-[4%] w-36 object-contain grayscale mix-blend-multiply dark:mix-blend-screen opacity-[0.06] dark:opacity-[0.045] rotate-14"
                         />
                     </div>
 
